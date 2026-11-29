@@ -1,4 +1,4 @@
-# PixelBreath · 呼吸像素
+# PixelBreath 
 
 <p align="center">
   <img src="docs/demo.gif" alt="左：原图 / 右：PixelBreath 做出的待机动画 · Left: the still picture / Right: the idle animation made with PixelBreath" width="480">
