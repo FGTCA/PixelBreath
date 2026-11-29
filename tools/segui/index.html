@@ -1,0 +1,2505 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PixelBreath · 做动画</title>
+<link rel="stylesheet" href="/theme.css">
+<script src="/lang_en.js"></script>
+<script src="/i18n.js"></script>
+<script src="/icons.js"></script>
+<script src="/smartwand.js"></script>
+<script src="/pixelpad.js"></script>
+<style>
+  body{overflow:hidden;display:grid;grid-template-rows:40px 34px minmax(0,1fr) 26px;grid-template-columns:44px minmax(0,1fr) var(--pw,320px)}
+  :root{--pw:320px} @media(max-width:1100px){:root{--pw:290px}}
+
+  /* title bar */
+  #menubar{grid-column:1/-1}
+  .proj{display:flex;align-items:center;gap:6px;height:28px;padding:0 2px 0 3px;clip-path:var(--px)}
+  .proj:hover{background:var(--bg-3)}
+  #projThumb{width:22px;height:22px;object-fit:contain;image-rendering:pixelated;background:var(--bg-0);clip-path:var(--px)}
+  #spriteSel{background-color:transparent;box-shadow:none;max-width:230px;height:26px;font-size:12px}
+  #fileWrap{position:relative}
+  #fileMenu{position:absolute;top:32px;left:0;min-width:220px;background:var(--bg-2);padding:4px;z-index:50;clip-path:var(--px);
+    box-shadow:inset 0 0 0 1px var(--line-2),0 14px 36px rgba(0,0,0,.5)}
+  .menuItem{display:flex;width:100%;justify-content:flex-start;gap:10px;height:30px;padding:0 10px;background:transparent;box-shadow:none;color:var(--fg)}
+  .menuItem:hover{background:var(--bg-3)}
+  .menuItem svg.i{color:var(--fg-3)}
+  .msep{height:1px;background:var(--line);margin:4px 6px}
+  #saveState{display:flex;align-items:center;gap:6px;color:var(--fg-2);font-size:11.5px;white-space:nowrap}
+  #saveState::before{content:'';width:6px;height:6px;background:var(--ok)}
+  #saveState.dirty{color:var(--warn)} #saveState.dirty::before{background:var(--warn)}
+  #saveState:empty{display:none}
+
+  /* tool options */
+  #optbar{grid-column:1/-1;display:flex;align-items:center;gap:18px;padding:0 12px;background:var(--bg-2);border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap}
+  #optbar label{color:var(--fg-2)}
+  #optbar input[type=range]{width:90px}
+  #optbar .v{font:11px var(--mono);color:var(--fg);min-width:20px}
+  #toolName{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--acc)}
+  #cutOpts,#layerOpts{display:flex;align-items:center;gap:18px}
+  #modeHint{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--fg-3);text-align:right}
+  #inkSw,#fInk{width:18px;height:18px;display:inline-block;clip-path:var(--px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.6)}
+
+  /* tool box */
+  #toolbox{grid-row:3;grid-column:1;background:var(--bg-2);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:6px 0;gap:2px;overflow-y:auto}
+  #toolbox>div{display:flex;flex-direction:column;align-items:center;gap:2px}
+  .tool{width:34px;height:34px;padding:0;position:relative;background:transparent;box-shadow:none;color:var(--fg-2)}
+  .tool:hover{background:var(--bg-3);color:var(--fg)}
+  .tool.on{background:var(--acc);color:var(--acc-ink)} .tool.on:hover{background:var(--acc-hi)}
+  .tool em{position:absolute;right:2px;bottom:0;font:9px/1 var(--mono);font-style:normal;opacity:.55}
+  .tsep{width:20px;height:1px;background:var(--line-2);margin:5px 0}
+  #toolbox .grow{flex:1}
+
+  /* canvas well + the floating preview */
+  #stage{grid-row:3;grid-column:2;position:relative;min-width:0;min-height:0;background:var(--bg-0);
+    background-image:radial-gradient(circle,#1c1e25 1px,transparent 1.2px);background-size:24px 24px}
+  #wrap{position:absolute;inset:0;overflow:auto;display:flex;padding:28px}
+  #stage.dockOpen #wrap{padding-right:352px}
+  /* frame mode: the drawing pad over the canvas well, the timeline along the bottom */
+  #fpWrap{position:absolute;inset:0 0 156px 0;overflow:auto;display:flex;padding:28px}
+  #stage.dockOpen #fpWrap{padding-right:352px}
+  #fpBox{position:relative;margin:auto;flex:none;line-height:0;background:var(--checker) 0 0/16px 16px;box-shadow:0 0 0 1px #2a2c34,0 20px 60px rgba(0,0,0,.45)}
+  #fpCv{image-rendering:pixelated;cursor:crosshair;touch-action:none;display:block}
+  #tl{position:absolute;left:0;right:0;bottom:0;height:156px;background:var(--bg-1);border-top:1px solid var(--line);z-index:12;display:flex;flex-direction:column;padding:6px 10px 8px;gap:6px}
+  #tlBar{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+  #tlBar .grow{flex:1}
+  #tlBar .key{display:inline-flex;align-items:center;gap:5px;color:var(--fg-3);font-size:11px} #tlBar .key i{width:9px;height:9px;display:inline-block}
+  #tlMs{width:56px}
+  #tlCells{flex:1;display:flex;gap:4px;align-items:stretch;overflow-x:auto;overflow-y:hidden;padding-bottom:2px}
+  .tlc{flex:none;display:flex;flex-direction:column;background:var(--bg-2);cursor:pointer;clip-path:var(--px);box-shadow:inset 0 0 0 1px var(--line);border-top:3px solid var(--fg-3)}
+  .tlc.h{border-top-color:var(--acc)} .tlc.now{box-shadow:inset 0 0 0 2px var(--acc)}
+  .tlc .th{flex:1;display:flex;align-items:center;justify-content:center;background:var(--checker) 0 0/8px 8px;min-height:0}
+  .tlc canvas{image-rendering:pixelated;display:block}
+  .tlc .meta{display:flex;align-items:center;gap:4px;padding:1px 4px;font:10px var(--mono);color:var(--fg-3)}
+  #tl.pose .fonly{display:none} #tl:not(.pose) .ponly{display:none}
+  .tlc .meta .kf{width:7px;height:7px;transform:rotate(45deg);flex:none;display:none;margin:0 2px}
+  .tlc .meta .kf.any{display:block;background:var(--fg-3)} .tlc .meta .kf.on{display:block;background:#7cc6ff}
+  #tlBar .key .kfk{transform:rotate(45deg);background:#7cc6ff;width:7px;height:7px}
+  #poseOpts input[type=number]{width:58px} #poseOpts select{max-width:130px}
+  .tlc .meta b{font:700 9.5px var(--ui);padding:0 3px;background:var(--bg-4);color:var(--fg-2)} .tlc.h .meta b{background:var(--acc);color:var(--acc-ink)}
+  .tlc .meta .n{color:var(--fg)}
+  #tlAddMenu{position:absolute;bottom:150px;left:10px;min-width:230px;background:var(--bg-2);padding:4px;z-index:30;clip-path:var(--px);box-shadow:inset 0 0 0 1px var(--line-2),0 14px 36px rgba(0,0,0,.5)}
+  #pvFrames i.hand{box-shadow:inset 0 3px 0 var(--acc)}
+  #cvBox{position:relative;margin:auto;flex:none;line-height:0;box-shadow:0 0 0 1px #2a2c34,0 20px 60px rgba(0,0,0,.45)}
+  canvas#cv{image-rendering:pixelated;cursor:crosshair;touch-action:none;display:block}
+  canvas#fx{position:absolute;left:0;top:0;pointer-events:none}
+  #stage.panReady #wrap,#stage.panReady #cv{cursor:grab} #stage.panning #wrap,#stage.panning #cv{cursor:grabbing}
+  .zoomchip{position:absolute;left:12px;bottom:12px;display:flex;align-items:center;gap:8px;height:28px;padding:0 10px;background:var(--bg-2);color:var(--fg-2);
+    clip-path:var(--px);box-shadow:inset 0 0 0 1px var(--line-2);z-index:5}
+  .zoomchip input[type=range]{width:96px}
+  .zoomchip .num{color:var(--fg);font-size:11px;min-width:30px}
+  #liveCard{position:absolute;right:12px;top:12px;width:316px;background:var(--bg-2);z-index:10;clip-path:var(--px);
+    box-shadow:inset 0 0 0 1px var(--line-2),0 18px 48px rgba(0,0,0,.5)}
+  #liveCard.folded #pvBody{display:none}
+  #liveCard.folded #pvFold svg{transform:rotate(180deg)}
+  .dock-h{display:flex;align-items:center;gap:6px;height:32px;padding:0 4px 0 10px;border-bottom:1px solid var(--line);cursor:default}
+  .dock-h b{font-weight:700}
+  #busyText{font-size:11px;color:var(--acc)}
+  #pvScaleV{font-size:11px;min-width:22px;text-align:center}
+  #liveBody{height:320px;min-height:120px;max-height:70vh;overflow:auto;resize:vertical;display:flex;background:var(--bg-0)}
+  #pv{image-rendering:pixelated;cursor:pointer;margin:auto;flex:none}
+  #pvEmpty{margin:auto;color:var(--fg-3)}
+  .transport{display:flex;flex-direction:column;gap:8px;padding:8px 10px;border-top:1px solid var(--line)}
+  .trow{display:flex;align-items:center;gap:4px}
+  #pvPlay{width:30px;background:var(--acc);color:var(--acc-ink);box-shadow:inset 0 -2px 0 rgba(0,0,0,.22)} #pvPlay:hover{background:var(--acc-hi)}
+  #pvFrames{display:flex;gap:2px;flex:1;margin-left:6px;cursor:pointer}
+  #pvFrames i{flex:1;height:16px;background:var(--bg-3);clip-path:var(--px)}
+  #pvFrames i.past{background:#4a3a1f} #pvFrames i.now{background:var(--acc)} #pvFrames i:hover{background:var(--bg-4)} #pvFrames i.now:hover{background:var(--acc-hi)}
+  #pvFrames i.edited{box-shadow:inset 0 -3px 0 var(--ok)}
+  #pvFrame{font:11px var(--mono);color:var(--fg-2);min-width:38px;text-align:right}
+  #pvOrig:active{background:var(--acc-soft);color:var(--acc)}
+  #pvNote{margin:8px 10px 0;padding:5px 8px;background:#2b2412;color:var(--warn);font-size:11.5px;line-height:1.7;clip-path:var(--px);box-shadow:inset 0 0 0 1px #5a4a1e}
+  #pvNote i{font-style:normal;font-weight:700} #pvNote button{margin-left:4px;height:18px;padding:0 7px;font-size:11px}
+  #report{font:10.5px var(--mono);color:var(--fg-3);padding:0 10px 8px}
+
+  /* right-hand panels */
+  #panels{grid-row:3;grid-column:3;min-height:0;display:flex;flex-direction:column;background:var(--bg-2);border-left:1px solid var(--line);position:relative}
+  #panelScroll{flex:1;min-height:0;overflow-y:auto}
+  #splitter{position:absolute;left:-4px;top:0;bottom:0;width:8px;cursor:col-resize;z-index:30} #splitter:hover,#splitter.drag{background:var(--acc-soft)}
+  .panel{border-bottom:1px solid var(--line)}
+  .ph{display:flex;align-items:center;gap:8px;height:32px;padding:0 6px 0 10px;font-size:11px;letter-spacing:.08em;color:var(--fg-3);cursor:pointer;user-select:none}
+  .ph:hover{background:#1e2027}
+  .ph b{color:var(--fg-2);letter-spacing:.08em}
+  .ph::before{content:'';width:12px;height:12px;flex:none;
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%236c7080'%3E%3Crect x='2' y='4' width='8' height='1'/%3E%3Crect x='3' y='5' width='6' height='1'/%3E%3Crect x='4' y='6' width='4' height='1'/%3E%3Crect x='5' y='7' width='2' height='1'/%3E%3C/svg%3E") center/12px no-repeat}
+  .panel.collapsed .ph::before{transform:rotate(-90deg)}
+  .panel.collapsed .pb{display:none}
+  .ph small{letter-spacing:0}
+  .pb{padding:4px 12px 12px}
+  .hint{font-size:11.5px;color:var(--fg-3);margin:4px 0 8px;line-height:1.6}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:7px 0;color:var(--fg-2)}
+
+  /* parts list: like a layers panel */
+  #parts{margin:0 -12px}
+  .part{display:flex;align-items:center;gap:8px;height:38px;padding:0 8px 0 12px;position:relative;cursor:pointer}
+  .part:hover{background:#1f2027}
+  .part.sel{background:var(--acc-soft)} .part.sel::before{content:'';position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--acc)}
+  .part .sw{width:3px;height:22px;flex:none}
+  .part .th{width:28px;height:28px;flex:none;display:grid;place-items:center;background:var(--checker) 0 0/8px 8px;clip-path:var(--px);color:var(--fg-2)}
+  .part .th canvas{image-rendering:pixelated;display:block}
+  .part input[data-k=name]{flex:1;min-width:0;width:auto;height:24px;background:transparent;box-shadow:none;padding:0 4px;font-size:12.5px}
+  .part input[data-k=name]:hover{box-shadow:inset 0 0 0 1px var(--line)} .part input[data-k=name]:focus{background:var(--bg-0);box-shadow:inset 0 0 0 1px var(--acc-line)}
+  .part .meta{display:flex;flex-direction:column;flex:1;min-width:0}
+  .part .meta small{font-size:10.5px;line-height:1.1;padding-left:4px}
+  .part button[data-k=del]{width:22px;height:22px;padding:0;background:transparent;box-shadow:none;color:var(--fg-3);opacity:0}
+  .part:hover button[data-k=del],.part.sel button[data-k=del]{opacity:1} .part button[data-k=del]:hover{color:var(--bad);background:var(--bg-3)}
+  .part.pin{height:42px;border-bottom:1px dashed var(--line-2);margin-bottom:2px}
+  .part.pin .th{background:var(--bg-3)}
+  .part .name{font-size:12.5px} .part.pin .name{font-weight:700}
+
+  /* properties */
+  #curName{color:var(--fg);letter-spacing:0;font-size:12px;font-weight:700}
+  .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0 4px}
+  .tile{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;color:var(--fg-2);font-size:11.5px}
+  .tile .timg{width:100%;height:68px;display:flex;align-items:center;justify-content:center;background:var(--bg-0);overflow:hidden;color:var(--fg-3);font-size:11px;
+    clip-path:var(--px);box-shadow:inset 0 0 0 1px var(--line)}
+  .tile .timg img{max-width:100%;max-height:68px;image-rendering:pixelated;opacity:.6}
+  .tile:hover .timg img{opacity:.9}
+  .tile.on{color:var(--acc)} .tile.on .timg{box-shadow:inset 0 0 0 2px var(--acc);background:#1d1810} .tile.on .timg img{opacity:1}
+  #styleTiles .timg{height:96px} #styleTiles .timg img{max-height:96px}
+  .timg.wait{animation:pulse 1.2s ease-in-out infinite} @keyframes pulse{50%{opacity:.45}}
+  #ctl{margin-top:8px}
+  .crow{display:grid;grid-template-columns:56px minmax(0,1fr) 46px;align-items:center;gap:10px;margin:7px 0}
+  .crow .cl{color:var(--fg-2)}
+  .crow small{display:none}
+  .crow input[type=range]{width:100%}
+  .crow .cv{height:22px;display:grid;place-items:center;background:var(--bg-0);color:var(--fg);font:11px var(--mono);clip-path:var(--px)}
+  .crow select,.crow>label{grid-column:2/4}
+  .crow .dirv{grid-column:3;color:var(--fg-3);font-size:11px}
+  .crow button{justify-self:start}
+  #tileHint{margin-top:10px}
+  details>summary{list-style:none;display:flex;align-items:center;gap:8px;height:30px;cursor:pointer;color:var(--fg-2);margin:4px -12px 0;padding:0 12px;border-top:1px solid var(--line)}
+  details>summary::-webkit-details-marker{display:none}
+  details>summary::before{content:'';width:12px;height:12px;transform:rotate(-90deg);
+    background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23a3a6b2'%3E%3Crect x='2' y='4' width='8' height='1'/%3E%3Crect x='3' y='5' width='6' height='1'/%3E%3Crect x='4' y='6' width='4' height='1'/%3E%3Crect x='5' y='7' width='2' height='1'/%3E%3C/svg%3E") center/12px no-repeat}
+  details[open]>summary::before{transform:none}
+  #pal i{width:18px;height:18px;cursor:pointer;clip-path:var(--px);display:block}
+
+  /* status bar */
+  #statusbar{grid-column:1/-1;display:flex;align-items:center;gap:16px;padding:0 12px;background:var(--bg-1);border-top:1px solid var(--line);font-size:11px;color:var(--fg-3)}
+  #statusbar::before{content:'';width:6px;height:6px;background:var(--ok);flex:none}
+  #status{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1;color:var(--fg-2)}
+  #coord{font-family:var(--mono)}
+
+  /* part-type picker */
+  .ptypes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .ptypes button{height:34px;justify-content:flex-start;padding:0 10px;font-size:12.5px}
+  .ptypes button:hover{box-shadow:inset 0 0 0 1px var(--acc-line);color:var(--acc)}
+  #exportDlg .row{margin:4px 0 12px}
+  #exportResult button{margin-top:8px}
+</style>
+</head>
+<body>
+<div id="busyBar" class="busyline" hidden><i></i></div>
+<header id="menubar" class="appbar">
+  <a class="brand" href="/" title="回到首页"><span data-logo></span>PixelBreath</a>
+  <span class="vsep"></span>
+  <div class="proj" title="切换项目"><img id="projThumb" alt=""><select id="spriteSel"></select><span id="projSize" class="num dim"></span></div>
+  <div id="fileWrap"><button id="fileBtn" class="ghost sm">文件<i data-i="chev"></i></button>
+    <div id="fileMenu" hidden>
+      <button class="menuItem" id="mi_new"><i data-i="image"></i>导入另一张像素图…</button>
+      <div class="msep"></div>
+      <button class="menuItem" id="mi_pexp"><i data-i="export"></i>导出部件文件（.parts.json）</button>
+      <button class="menuItem" id="mi_pimp"><i data-i="import"></i>导入部件文件…</button>
+      <button class="menuItem" id="mi_reveal"><i data-i="folder"></i>在文件夹中显示</button>
+      <div class="msep"></div>
+      <button class="menuItem" id="mi_help"><i data-i="help"></i>使用说明</button>
+      <button class="menuItem" id="mi_about"><i data-i="spark"></i>关于 PixelBreath</button>
+    </div></div>
+  <input type="file" id="spriteUp" accept="image/*" hidden><input type="file" id="partsUp" accept=".json,application/json" hidden>
+  <div class="mid"><nav class="seg"><a href="/draw" id="toDraw" title="在像素画布上直接改这张图（铅笔、填充、镜像……）"><i data-i="pencil"></i>画画</a><a href="/grid" title="把 AI 画的伪像素图对齐成真正的像素网格"><i data-i="grid"></i>固定网格</a><b class="on"><i data-i="spark"></i>做动画</b></nav></div>
+  <button id="tb_undo" class="ghost icon" title="撤销（Ctrl+Z）：任何修改都能撤销：圈部件、修补、逐帧、动作、滑块……"><i data-i="undo"></i></button>
+  <button id="tb_redo" class="ghost icon" title="重做（Ctrl+Y / Ctrl+Shift+Z）"><i data-i="redo"></i></button>
+  <span class="vsep"></span>
+  <button id="keysBtn" class="ghost icon" title="快捷键（?）：所有快捷键一览"><i data-i="keys"></i></button>
+  <button class="ghost icon" data-sfx-toggle></button>
+  <button class="ghost sm" data-lang-toggle></button>
+  <span class="vsep"></span>
+  <span id="saveState"></span>
+  <button id="save" title="保存部件和动作设置，下次从首页打开这个项目时自动载入"><i data-i="save"></i>保存</button>
+  <button id="openExport" class="pri" title="导出 GIF / 精灵表"><i data-i="export"></i>导出</button>
+</header>
+
+<div id="optbar">
+  <span id="toolName"></span>
+  <span id="cutOpts">
+    <label title="加 / 减像素的笔刷大小">笔刷 <input type="range" id="brush" min="0" max="4" value="1"><span id="brushv" class="v">1</span></label>
+    <label id="tolLab" title="0 = 只选和点的那个像素完全相同的颜色；调大会把相近的深浅色一起选上">颜色宽容度 <input type="range" id="tol" min="0" max="150" step="5" value="0"><span id="tolv" class="v">0</span></label>
+    <label id="smartLab" style="display:none" title="选取范围：1 = 只选点到的那一种颜色；越大，越多深浅相近的颜色算作同一块。在图上按住 Alt 滚滚轮，或按 [ ] 也能调">选取范围 <input type="range" id="smartLv" min="1" max="5" value="3"><span id="smartLvv" class="v">3</span></label>
+  </span>
+  <span id="layerOpts" hidden>
+    <label>笔刷 <select id="lsize"><option value="1">1 格</option><option value="2">2 格</option><option value="3">3 格</option></select></label>
+    <label>颜色 <span id="inkSw" title="当前颜色（在右侧色板里点，或用吸管）"></span></label>
+    <label>显示 <select id="lview"><option value="dim">其他图层变淡</option><option value="all">全部正常</option><option value="solo">只看当前图层</option></select></label>
+    <button id="l_body" class="sm" title="编辑抠走部件后剩下的底图"><i data-i="body"></i>身体图层</button>
+    <button id="l_fill" class="sm" title="部件抠走后露出的空洞，自动用附近颜色补上"><i data-i="fill"></i>自动补洞</button>
+    <button id="l_reset" class="sm" title="丢掉当前图层的手改，还原成刚抠出来的样子"><i data-i="refresh"></i>还原图层</button>
+    <span id="layerInfo" class="mut"></span>
+  </span>
+  <span id="frameOpts" hidden>
+    <b id="fLabel" class="num"></b>
+    <label>笔刷 <select id="fsize"><option value="1">1 格</option><option value="2">2 格</option><option value="3">3 格</option></select></label>
+    <label>颜色 <span id="fInk" title="当前颜色（在右侧色板里点，或用吸管 / 右键吸色）"></span></label>
+    <label title="画一边，另一边自动对称（以画布中线为轴）"><input type="checkbox" id="fMirror"> 镜像</label>
+    <label title="洋葱皮：上一帧（红）和下一帧（蓝）淡淡地垫在下面"><input type="checkbox" id="fOnion" checked> 洋葱皮</label>
+    <button id="f_clear" class="sm" title="清除这一帧：丢掉这一帧上所有手改的像素，变回自动生成的样子"><i data-i="trash"></i>清除这一帧</button>
+    <button id="f_clearAll" class="sm" title="清除全部：丢掉所有帧上的手改">全部清除</button>
+    <span id="fInfo" class="mut"></span>
+  </span>
+  <span id="poseOpts" hidden>
+    <b id="pLabel" class="num"></b>
+    <label>部件 <select id="pPart" data-noi18n></select></label>
+    <label title="转动角度：正数 = 顺时针">角度 <input type="number" id="pA" step="1">°</label>
+    <label title="左右移动（像素，正数 = 往右）">x <input type="number" id="pX" step="1"></label>
+    <label title="上下移动（像素，正数 = 往下）">y <input type="number" id="pY" step="1"></label>
+    <label title="从这个关键帧到下一个怎么过渡：平滑 = 慢起慢停；匀速 = 一样快；定格 = 停在这个姿势，到下一个关键帧突然切过去">过渡 <select id="pEase"><option value="ease">平滑</option><option value="linear">匀速</option><option value="hold">定格</option></select></label>
+    <button id="pKey" class="sm" title="在这一帧记下现在的姿势（K）"><i data-i="key"></i>设关键帧</button>
+    <button id="pDel" class="sm ghost" title="删除这一帧的关键帧"><i data-i="trash"></i></button>
+    <button id="pClear" class="sm ghost" title="删除这个部件的全部关键帧">全部删除</button>
+    <label id="pSegsLab" hidden title="骨骼分成几段：段越多，能弯的地方越多（骨骼上的每个蓝色方块都能拖）">关节 <select id="pSegs"><option value="2">2 段</option><option value="3">3 段</option><option value="4">4 段</option><option value="5">5 段</option><option value="6">6 段</option></select></label>
+    <label id="pFollowLab" title="跟随：摆出来的动作带动部件，末端会慢半拍、甩过头再回来。0 = 完全跟着姿势走，不甩">跟随 <input type="range" id="pFollow" min="0" max="2" step="0.1" value="1"><span id="pFollowv" class="v">1.0</span></label>
+    <button id="pRoom" class="sm pri" hidden title="摆出来的部件伸出了画布边缘，伸出去的部分会被裁掉。点一下给画布四周多留空间（右侧「全局」里的「画布外扩」）"></button>
+    <span id="pInfo" class="mut"></span><span id="pBend" class="mut"></span>
+  </span>
+  <span id="modeHint"></span>
+  <label title="在图上显示每个部件的范围"><input type="checkbox" id="showMasks" checked> 部件色块</label>
+</div>
+
+<nav id="toolbox">
+  <div id="cutTools">
+    <button class="tool on" id="t_wand" title="魔棒（W）：点一下色块，把相连的同色像素选进当前部件；再点一次 = 取消"><i data-i="wand" data-x2></i><em>W</em></button>
+    <button class="tool" id="t_smart" title="智能魔棒（Q）：点一下，把整块部件选进当前部件：同一组深浅颜色连成的一片，加上它的描边和里面的小高光；再点一次 = 取消。按住 Alt 滚滚轮调选取范围"><i data-i="smartwand" data-x2></i><em>Q</em></button>
+    <button class="tool" id="t_addpx" title="加像素（A）：涂抹，把像素加进当前部件（右键 = 减）"><i data-i="addpx" data-x2></i><em>A</em></button>
+    <button class="tool" id="t_subpx" title="减像素（S）：涂抹，把像素从当前部件里去掉"><i data-i="subpx" data-x2></i><em>S</em></button>
+    <div class="tsep"></div>
+    <button class="tool" id="t_pivot" title="箭头 / 骨骼曲线：从“挂着的地方”拖到“末端”；弯的东西（尾巴）拖一条弯线"><i data-i="bone" data-x2></i></button>
+    <button class="tool" id="t_bob" title="呼吸线：点图上一行，作为呼吸分界线（没圈呼吸主体时用）"><i data-i="breath" data-x2></i></button>
+    <button class="tool" id="windSrcBtn" title="风源：在图上放一个可拖动的风源，风从它往外吹（强弱在右侧「全局」的风）"><i data-i="wind" data-x2></i></button>
+    <div class="tsep"></div>
+    <button class="tool" id="c_undo" title="撤销（Ctrl+Z）"><i data-i="undo" data-x2></i></button>
+  </div>
+  <div id="layerTools" hidden>
+    <button class="tool on" id="l_pen" title="画笔（B）"><i data-i="pencil" data-x2></i><em>B</em></button>
+    <button class="tool" id="l_erase" title="橡皮（E）"><i data-i="erase" data-x2></i><em>E</em></button>
+    <button class="tool" id="l_pick" title="吸管（I）：吸取原图里的颜色"><i data-i="pick" data-x2></i><em>I</em></button>
+    <div class="tsep"></div>
+    <button class="tool" id="l_xform" title="移动 / 拉伸（V）：拖框内 = 移动，拖小方块 = 拉伸"><i data-i="move" data-x2></i><em>V</em></button>
+    <button class="tool" id="l_warp" title="变形（D）：拖一个角 = 只动这个角，拖边中点 = 这条边整体挪"><i data-i="warp" data-x2></i><em>D</em></button>
+    <button class="tool" id="l_sel" title="框选（M）：先圈一块，之后只作用于圈里的像素（Delete 删除，Esc 取消）"><i data-i="select" data-x2></i><em>M</em></button>
+    <div class="tsep"></div>
+    <button class="tool" id="l_undo" title="撤销（Ctrl+Z）"><i data-i="undo" data-x2></i></button>
+    <button class="tool" id="l_redo" title="重做（Ctrl+Shift+Z）"><i data-i="redo" data-x2></i></button>
+  </div>
+  <div id="frameTools" hidden>
+    <button class="tool on" data-ft="pencil" title="铅笔（B）：在这一帧上画；右键 = 吸色"><i data-i="pencil" data-x2></i><em>B</em></button>
+    <button class="tool" data-ft="eraser" title="橡皮（E）：擦成透明"><i data-i="erase" data-x2></i><em>E</em></button>
+    <button class="tool" data-ft="fill" title="填充（G）：把相连的同色区域换成当前颜色"><i data-i="fill" data-x2></i><em>G</em></button>
+    <button class="tool" data-ft="line" title="直线（L）：按住拖；按住 Shift = 水平、竖直或 45°"><i data-i="line" data-x2></i><em>L</em></button>
+    <button class="tool" data-ft="rect" title="矩形（R）：按住拖出一个方框"><i data-i="rect" data-x2></i><em>R</em></button>
+    <button class="tool" data-ft="pick" title="吸管（I）：点一下取颜色（任何工具下右键或 Alt+点也是吸色）"><i data-i="pick" data-x2></i><em>I</em></button>
+    <button class="tool" data-ft="select" title="框选（M）：圈一块，之后只画在框里（Delete 清空，Esc 取消）"><i data-i="select" data-x2></i><em>M</em></button>
+    <button class="tool" data-ft="move" title="移动（V）：拖动框选里的像素"><i data-i="move" data-x2></i><em>V</em></button>
+    <div class="tsep"></div>
+    <button class="tool" id="f_prev" title="上一帧（,）"><i data-i="prev" data-x2></i></button>
+    <button class="tool" id="f_next" title="下一帧（.）"><i data-i="next" data-x2></i></button>
+    <div class="tsep"></div>
+    <button class="tool" id="f_undo" title="撤销（Ctrl+Z）"><i data-i="undo" data-x2></i></button>
+  </div>
+  <div id="poseTools" hidden>
+    <button class="tool on" id="p_rot" title="转动（R）：拖部件，绕白色圆点转；按住 Shift = 每次 15°"><i data-i="turn" data-x2></i><em>R</em></button>
+    <button class="tool" id="p_move" title="移动（V）：拖部件，整体挪位置"><i data-i="move" data-x2></i><em>V</em></button>
+    <div class="tsep"></div>
+    <button class="tool" id="p_prev" title="上一帧（,）"><i data-i="prev" data-x2></i></button>
+    <button class="tool" id="p_next" title="下一帧（.）"><i data-i="next" data-x2></i></button>
+    <div class="tsep"></div>
+    <button class="tool" id="p_undo" title="撤销（Ctrl+Z）"><i data-i="undo" data-x2></i></button>
+  </div>
+  <div class="grow"></div>
+  <div class="tsep"></div>
+  <button class="tool" id="m_pose" title="摆姿 / 关键帧：在某一帧上拖动部件摆出姿势，帧和帧之间自动补间，头发、尾巴会跟着甩"><i data-i="pose" data-x2></i></button>
+  <button class="tool" id="m_frame" title="逐帧修改：在动画的某一帧上直接改像素，只影响这一帧（比如某一帧眼睛、头发不好看，就单独修它）"><i data-i="image" data-x2></i></button>
+  <button class="tool" id="m_layer" title="修补：部件抠走后露出的空洞、悬空的地方，在这里补画、移动、拉伸、变形"><i data-i="fill" data-x2></i></button>
+  <button class="tool" id="m_help" title="使用说明：每一步怎么做（快捷键一览按 ?）" onclick="location.href='/help'"><i data-i="help" data-x2></i></button>
+</nav>
+
+<main id="stage" class="dockOpen">
+  <div id="wrap"><div id="cvBox"><canvas id="cv"></canvas><canvas id="fx"></canvas></div></div>
+  <div id="fpWrap" hidden><div id="fpBox"><canvas id="fpCv"></canvas></div></div>
+  <section id="tl" hidden aria-label="时间轴">
+    <div id="tlBar">
+      <button id="tlPrev" class="sm ghost icon" title="上一帧（,）"><i data-i="prev"></i></button>
+      <button id="tlPlay" class="sm icon" title="播放 / 暂停（空格）"></button>
+      <button id="tlNext" class="sm ghost icon" title="下一帧（.）"><i data-i="next"></i></button>
+      <span class="vsep"></span>
+      <button id="tlAdd" class="sm pri" title="在这一帧后面加一帧"><i data-i="plus"></i>新帧</button>
+      <button id="tlDup" class="sm" title="复制这一帧，放在它后面">复制</button>
+      <button id="tlDel" class="sm ghost" title="删除这一帧"><i data-i="trash"></i></button>
+      <button id="tlLeft" class="sm ghost icon" title="往前挪"><i data-i="prev"></i></button>
+      <button id="tlRight" class="sm ghost icon" title="往后挪"><i data-i="next"></i></button>
+      <span class="vsep"></span>
+      <button id="tlKind" class="sm" title="转成手绘：这一帧变成固定的画，改动作、改部件不再影响它"></button>
+      <button id="tlAllHand" class="sm ghost" title="把所有生成帧都转成手绘帧">全部转成手绘</button>
+      <span class="vsep"></span>
+      <label title="这一帧停留多久；空着 = 跟随帧率">停留 <input type="number" id="tlMs" min="10" max="5000" step="10" placeholder="自动"> 毫秒</label>
+      <span class="grow"></span>
+      <span class="key"><i style="background:var(--fg-3)"></i>生成帧：物理自动算</span>
+      <span class="key"><i style="background:var(--acc)"></i>手绘帧：固定，不受物理影响</span>
+      <span class="key ponly"><i class="kfk"></i>关键帧</span>
+      <span id="tlSum" class="num dim"></span>
+    </div>
+    <div id="tlCells"></div>
+    <div id="tlAddMenu" hidden>
+      <button class="menuItem" data-add="copy">复制这一帧（接着改）</button>
+      <button class="menuItem" data-add="orig">复制原图（从静止的立绘开始）</button>
+      <button class="menuItem" data-add="blank">空白帧（从头画）</button>
+      <div class="msep"></div>
+      <button class="menuItem" data-add="gen">生成帧（物理自动算）</button>
+    </div>
+  </section>
+  <section id="liveCard">
+    <div class="dock-h"><b>预览</b><span id="busyText"></span><span class="grow"></span>
+      <button id="pvMinus" class="ghost sm icon" title="缩小预览"><i data-i="minus"></i></button><span id="pvScaleV" class="num mut">×2</span><button id="pvPlus" class="ghost sm icon" title="放大预览"><i data-i="plus"></i></button>
+      <button id="preview" class="ghost sm icon" title="重新渲染预览"><i data-i="refresh"></i></button>
+      <button id="pvFold" class="ghost sm icon" title="收起 / 展开预览"><i data-i="chevu"></i></button></div>
+    <div id="pvBody">
+      <div id="liveBody" title="点画面 = 播放 / 暂停；拖右下角改高度"><canvas id="pv" width="1" height="1" hidden></canvas><div id="pvEmpty">预览生成中…</div></div>
+      <div id="pvNote" hidden></div>
+      <div class="transport">
+        <div class="trow">
+          <button id="pvPrev" class="ghost sm icon" title="上一帧（,）"><i data-i="prev"></i></button>
+          <button id="pvPlay" class="sm icon" title="播放 / 暂停（空格）"></button>
+          <button id="pvNext" class="ghost sm icon" title="下一帧（.）"><i data-i="next"></i></button>
+          <div id="pvFrames" title="点一格 = 看这一帧"></div>
+          <span id="pvFrame"></span>
+        </div>
+        <div class="trow">
+          <div class="seg sm" id="pvSpeed" title="播放速度：慢放看清发梢、裙摆是怎么跟着身体动的"><b data-v="0.25">¼</b><b data-v="0.5">½</b><b data-v="1" class="on">1×</b><b data-v="2">2×</b></div>
+          <span class="grow"></span>
+          <button id="pvOnion" class="ghost sm icon" title="洋葱皮：上一帧（红）和下一帧（蓝）淡淡地叠在后面，看清每一帧动了哪里"><i data-i="onion"></i></button>
+          <button id="pvOrig" class="ghost sm icon" title="按住看原图，松开回到动画（也可以按住 O）"><i data-i="eye"></i></button>
+          <button id="pvBg" class="ghost sm icon" title="切换预览背景"><i data-i="checker"></i></button>
+        </div>
+      </div>
+      <div id="report"></div>
+    </div>
+  </section>
+  <div class="zoomchip" title="画布放大倍数：Ctrl+滚轮 在鼠标位置放大缩小，0 = 适合窗口，按住空格或鼠标中键拖动画面"><i data-i="minus"></i><input type="range" id="zoom" min="2" max="24" value="5"><i data-i="plus"></i><span class="num"><span id="zoomv">5</span>×</span></div>
+</main>
+
+<aside id="panels">
+  <div id="splitter" title="拖动调整右边栏宽度"></div>
+  <div id="panelScroll">
+    <section class="panel fixed" id="partsCard">
+      <div class="ph"><b>部件</b><span id="partCount" class="num"></span><span class="grow"></span><button id="addPart" class="ghost sm" title="新建一个会动的部件：先选类型（眼睛、头发、裙摆……），动作会自动配好"><i data-i="plus"></i>新建</button></div>
+      <div class="pb"><div id="parts"></div></div>
+    </section>
+    <section class="panel" id="motionCard">
+      <div class="ph"><b>属性</b><span id="curName"></span></div>
+      <div class="pb">
+        <div class="tiles" id="tiles"></div>
+        <div id="ctl"></div>
+        <div class="hint" id="tileHint"></div>
+        <details id="advBox"><summary>高级</summary><div id="adv"></div></details>
+      </div>
+    </section>
+    <section class="panel collapsed" id="styleCard">
+      <div class="ph"><b>整体风格</b><span class="grow"></span><small>先选整体感觉，再改局部</small></div>
+      <div class="pb"><div class="tiles" id="styleTiles"></div><div class="hint" id="styleHint"></div></div>
+    </section>
+    <section class="panel collapsed" id="globalCard">
+      <div class="ph"><b>全局</b><span class="grow"></span><small>一般不用动</small></div>
+      <div class="pb">
+        <div class="row">帧数 <input type="number" id="frames" value="8" min="2" max="24"> 帧率 <input type="number" id="fps" value="8" min="1" max="30"></div>
+        <div class="row" title="每一帧在原图四周多留出的透明空间。摆姿时把武器举高、尾巴甩开，伸出原图的部分就不会被裁掉；导出时可以再把多余的空白裁掉">画布外扩 <select id="room"><option value="0">不外扩</option><option value="8">8 像素</option><option value="16">16 像素</option><option value="24">24 像素</option><option value="32">32 像素</option><option value="48">48 像素</option><option value="64">64 像素</option><option value="96">96 像素</option></select></div>
+        <div class="row"><label><input type="checkbox" id="autoPrev" checked> 改动后自动预览</label></div>
+        <div class="row"><label><input type="checkbox" id="bobOn" checked> 呼吸起伏</label></div>
+        <div class="row">分界线 第 <input type="number" id="bobRow" value="86" min="1" max="200"> 行，以上上移 <input type="number" id="bobAmp" value="1" min="1" max="3" style="width:46px"> 像素</div>
+        <div class="crow" title="所有「物理跟随」的部件朝一个方向被吹歪，越软歪得越多，带阵风。负数 = 朝左吹"><span class="cl">风</span><input type="range" id="wind" min="-3" max="3" step="0.5" value="0"><span id="windv" class="cv">0</span></div>
+        <div class="crow" title="0 = 风一直推着不放；调大 = 一阵一阵吹过来：吹到时被吹歪、过去又弹回来晃几下"><span class="cl">阵风感</span><input type="range" id="gust" min="0" max="1" step="0.1" value="0.8"><span id="gustv" class="cv">0.8</span></div>
+        <div class="row"><button id="windSrcClr" class="sm" hidden>取消风源</button><small id="windSrcTip">没有风源时风一律朝右吹；左边工具栏的「风源」可以放一个</small></div>
+        <div class="crow" title="身体的轻微晃动，头发衣服跟着它飘；0 = 只跟呼吸"><span class="cl">晃动感</span><input type="range" id="sway" min="0" max="5" step="0.5" value="3"><span id="swayv" class="cv">3</span></div>
+      </div>
+    </section>
+    <section class="panel" id="palPanel" hidden>
+      <div class="ph"><b>色板</b></div>
+      <div class="pb">
+        <div id="pal" style="display:flex;flex-wrap:wrap;gap:3px"></div>
+        <div class="hint">每个部件是一张独立图层，「身体」是抠掉部件后剩下的底图。颜色只用原图里的颜色：点色块，或用吸管。</div>
+      </div>
+    </section>
+  </div>
+</aside>
+
+<footer id="statusbar">
+  <span id="status">就绪</span>
+  <span id="coord"></span>
+</footer>
+
+<div id="exportDlg" class="modal" hidden><div class="dlg">
+  <div class="dh"><i data-i="export"></i>导出 <span class="grow"></span><button id="exportClose" class="ghost sm icon" title="关闭"><i data-i="close"></i></button></div>
+  <div class="db">
+    <div class="row">导出放大 <select id="expScale"><option>1</option><option>2</option><option selected>4</option><option>8</option></select>倍
+      <span style="width:14px"></span>背景 <select id="expBg"><option value="">透明</option><option value="#202230">深色</option><option value="#ffffff">白色</option></select></div>
+    <div class="row"><label><input type="checkbox" id="expSheet" checked> 同时导出精灵表（PNG + JSON）</label></div>
+    <div class="row"><label title="所有帧都空着的四周边缘裁掉（每一帧大小、位置保持一致）"><input type="checkbox" id="expTrim"> 裁掉四周的空白</label></div>
+    <div class="busy" id="exBusy" hidden><i></i></div>
+    <div id="exportResult" class="mut"></div>
+  </div>
+  <div class="df"><button id="exportGif" class="pri"><i data-i="export"></i>导出 GIF</button></div>
+</div></div>
+<script>
+const $ = id => document.getElementById(id);
+/* In-page yes/no question. window.confirm() is silently blocked (returns false) in embedded browsers such as the
+   Claude desktop browser pane, which made every "are you sure?" button look dead. */
+function ask(text, yes='确定', no='取消'){
+  return new Promise(res=>{
+    const back = document.createElement('div'); back.className = 'askDlg';
+    back.innerHTML = '<div class="dlg"><div class="db"><div class="msg" data-t></div></div>'
+      + '<div class="df"><button data-n></button><button data-y class="pri"></button></div></div>';
+    back.querySelector('[data-t]').textContent = text;
+    back.querySelector('[data-y]').textContent = yes; back.querySelector('[data-n]').textContent = no;
+    const done = v=>{ removeEventListener('keydown', key, true); back.remove(); res(v); };
+    const key = e=>{ if(e.key==='Escape'){ e.stopPropagation(); done(false); } else if(e.key==='Enter'){ e.stopPropagation(); e.preventDefault(); done(true); } };
+    back.querySelector('[data-y]').onclick = ()=>done(true); back.querySelector('[data-n]').onclick = ()=>done(false);
+    back.addEventListener('pointerdown', e=>{ if(e.target===back) done(false); });
+    addEventListener('keydown', key, true);
+    document.body.appendChild(back); back.querySelector('[data-y]').focus();
+  });
+}
+
+let PRESETS = {}, STYLES = {}, ALGOS = {}, styleKey = '';
+let breathPart = {name:'呼吸主体', mask:[], kind:'breath'}, editBreath = false;
+let windSrc = null, windDrag = false, pivotDrag = null;                  // optional wind source (sprite pixels): the wind blows away from it   // painted breathing body (spec.bob.mask)
+const COLORS = ['#ff7a9a','#5ee0b5','#7cc6ff','#ffb547','#b18cff','#69d2e7','#ff9466','#d4e86c'];
+let sprite = null, spritePath = '', img = new Image(), parts = [], cur = -1, tool = 'wand', zoom = 5;
+let bobRowPx = 86, drawing = false, last = null, dragButton = 0, arrowDrag = null, lidDrag = null;
+let frameEdits = {}, ftool = 'pen', fDrag = null;      // frame-by-frame edits: {frame: Map(y*fW+x -> rgb | -1)}
+let mode = 'cut', ltool = 'pen', ink = 0, bodySel = false, bodyOv = null, lUndo = [], lRedo = [], lDrag = null, lSel = null, lFloat = null;
+const LTOOLS = ['pen','erase','pick','xform','warp','sel'];
+
+function status(t){ $('status').textContent = t; }
+let busyN = 0, busyT0 = 0, busyIv = 0;
+function busyOn(){ if(busyN++ === 0){ busyT0 = performance.now(); $('busyBar').hidden = false; $('busyText').textContent = '渲染中…';
+  busyIv = setInterval(()=>{ $('busyText').textContent = '渲染中 ' + ((performance.now()-busyT0)/1000).toFixed(1) + 's'; }, 200); } }
+function busyOff(){ if(--busyN <= 0){ busyN = 0; $('busyBar').hidden = true; clearInterval(busyIv); $('busyText').textContent = ''; } }
+async function api(path, body){
+  const heavy = /^\/api\/(render|tiles|styles|export)/.test(path); if(heavy) busyOn();
+  try{
+    const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body||{})});
+    const j = await r.json(); if(!r.ok) throw new Error(j.error||r.status); return j;
+  } finally { if(heavy) busyOff(); }
+}
+function ensurePart(){ if(editBreath) return breathPart; if(cur<0){ addPart(PB.t('部件1')); } return parts[cur]; }
+function newPart(name){
+  const blink = name.toLowerCase().includes('eye') || name.includes('眼');
+  return {name, color: COLORS[parts.length % COLORS.length], mask:[], pivot:[0,0],
+          layer:'front', parent:null, preset: blink?'blink':'', root:null, tip:null, arrowAuto:true,
+          motion: blink?{type:'blink'}:{type:'phys',soft:0.5,amp:1,spread:0}};
+}
+function addPart(name){ parts.push(newPart(name)); cur = parts.length-1; bodySel = false; editBreath = false; renderParts(); draw(); tilesDirty(); }
+const esc = t => String(t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+
+/* ---------- canvas ---------- */
+const cv = $('cv'), ctx = cv.getContext('2d');
+function resize(){ cv.width = viewW()*zoom; cv.height = viewH()*zoom; fx.width = cv.width; fx.height = cv.height; draw(); }
+function draw(){
+  if(!img.width) return; fxSoon(true);
+  ctx.clearRect(0,0,cv.width,cv.height);
+  const ck = Math.max(4, zoom * 2);                       // checker in screen pixels, not sprite pixels: calmer
+  for(let y=0;y<cv.height;y+=ck) for(let x=0;x<cv.width;x+=ck){
+    ctx.fillStyle = ((x/ck+y/ck)&1)? '#24262e':'#1d1f26'; ctx.fillRect(x,y,ck,ck);
+  }
+  if(mode==='frame'){ drawFrame(); return; }
+  if(mode==='layer'){ drawLayers(); return; }
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(img,0,0,cv.width,cv.height);
+  // parts: the selected one gets a wash and a solid outline, the others only a faint outline (the art stays readable)
+  if($('showMasks').checked && breathPart.mask.length){
+    if(editBreath){ ctx.globalAlpha = 0.32; ctx.fillStyle = '#7dd3fc'; breathPart.mask.forEach(([x,y])=>ctx.fillRect(x*zoom,y*zoom,zoom,zoom)); }
+    outline(breathPart.mask, '#7dd3fc', editBreath ? 1 : 0.28);
+  }
+  if($('showMasks').checked) parts.forEach((p,i)=>{
+    if(i===cur && !editBreath){ ctx.globalAlpha = 0.3; ctx.fillStyle = p.color; p.mask.forEach(([x,y])=>ctx.fillRect(x*zoom,y*zoom,zoom,zoom)); }
+    outline(p.mask, p.color, i===cur && !editBreath ? 1 : 0.5);
+  });
+  ctx.globalAlpha = 1;
+  parts.forEach((p,i)=>{ const rg = !!(p.motion.rigid && p.root);                       // the fixed axis of a part that turns as a whole
+    if(p.motion.type==='swing' || rg || (p.motion.type==='wave' && (p.pivot[0]||p.pivot[1]))){ const [x,y] = rg ? p.root : p.pivot, big = i===cur, cx = x*zoom+zoom/2, cy = y*zoom+zoom/2, r = zoom*(big?1.3:0.9);
+    ctx.strokeStyle='#000'; ctx.lineWidth=big?5:4; ctx.beginPath(); ctx.arc(cx,cy,r,0,6.3); ctx.stroke();
+    ctx.strokeStyle='#fff'; ctx.lineWidth=big?3:2; ctx.beginPath(); ctx.arc(cx,cy,r,0,6.3); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx-r*1.5,cy); ctx.lineTo(cx+r*1.5,cy); ctx.moveTo(cx,cy-r*1.5); ctx.lineTo(cx,cy+r*1.5); ctx.lineWidth=1.5; ctx.stroke();
+    ctx.fillStyle=p.color; ctx.beginPath(); ctx.arc(cx,cy,zoom*0.55,0,6.3); ctx.fill(); }});
+  parts.forEach((p,i)=>{ if(p.motion.type==='phys' && p.root && p.tip && (p.mask.length || p.px)){
+    if(p.path && !p.arrowAuto) drawBone(p.path, p.color, i===cur); else drawArrow(p.root, p.tip, p.color, p.arrowAuto, i===cur); } });
+  if($('showMasks').checked) parts.forEach((p,i)=>{ if(p.motion.type !== 'blink' || !p.lids) return;
+    ctx.globalAlpha = i === cur ? 1 : 0.55; p.lids.forEach(l=>l.forEach(([x,y])=>{ ctx.fillStyle = '#000'; ctx.fillRect(x*zoom+zoom*.15, y*zoom+zoom*.15, zoom*.7, zoom*.7);
+      ctx.fillStyle = '#ffe066'; ctx.fillRect(x*zoom+zoom*.25, y*zoom+zoom*.25, zoom*.5, zoom*.5); })); ctx.globalAlpha = 1; });
+  if(lidDrag){ ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 2; ctx.beginPath(); lidDrag.pts.forEach((q,k)=>{ const X = q[0]*zoom, Y = q[1]*zoom; k ? ctx.lineTo(X,Y) : ctx.moveTo(X,Y); }); ctx.stroke();
+    lidPixels(lidDrag.pts).forEach(([x,y])=>{ ctx.fillStyle = 'rgba(255,224,102,.55)'; ctx.fillRect(x*zoom, y*zoom, zoom, zoom); }); }
+  if(arrowDrag){ if(arrowDrag.pts.length > 2) drawBone(arrowDrag.pts.map(q=>[q[0]-0.5, q[1]-0.5]), '#ffff66', true); else drawArrow(arrowDrag.a, arrowDrag.b, '#ffff66', false, true); }
+  if(windSrc){                                          // wind source marker: a circle with arrows going outwards
+    const cx = (windSrc[0]+0.5)*zoom, cy = (windSrc[1]+0.5)*zoom, r = Math.max(10, zoom*2.2);
+    ctx.save(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#000'; ctx.fillStyle = '#fde68a';
+    for(let a=0;a<8;a++){ const ang = a*Math.PI/4, x1 = cx+Math.cos(ang)*r*1.15, y1 = cy+Math.sin(ang)*r*1.15, x2 = cx+Math.cos(ang)*r*2.0, y2 = cy+Math.sin(ang)*r*2.0;
+      ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5; }
+    ctx.beginPath(); ctx.arc(cx,cy,r*0.8,0,6.3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#000'; ctx.font = 'bold '+Math.round(r*0.9)+'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(PB.lang === 'en' ? 'W' : '风', cx, cy+1); ctx.restore(); }
+  if($('bobOn').checked){ ctx.strokeStyle='#7dd3fc'; ctx.setLineDash([6,4]); ctx.beginPath();
+    ctx.moveTo(0,bobRowPx*zoom); ctx.lineTo(cv.width,bobRowPx*zoom); ctx.stroke(); ctx.setLineDash([]); }
+}
+/* The edge of a set of sprite pixels, drawn along pixel borders (1 screen px, 2 when zoomed in). */
+function outline(mask, color, alpha){
+  if(!mask.length) return;
+  const W = img.width, set = new Set(mask.map(([x,y])=>y*W+x)), w = zoom >= 8 ? 2 : 1;
+  ctx.globalAlpha = alpha; ctx.fillStyle = color;
+  mask.forEach(([x,y])=>{ const X = x*zoom, Y = y*zoom;
+    if(y===0 || !set.has((y-1)*W+x)) ctx.fillRect(X, Y, zoom, w);
+    if(!set.has((y+1)*W+x)) ctx.fillRect(X, Y+zoom-w, zoom, w);
+    if(x===0 || !set.has(y*W+x-1)) ctx.fillRect(X, Y, w, zoom);
+    if(x===W-1 || !set.has(y*W+x+1)) ctx.fillRect(X+zoom-w, Y, w, zoom); });
+  ctx.globalAlpha = 1;
+}
+/* A bone: the smooth curve the user drew, root -> tip, with the arrow head on the tip. */
+function drawBone(pts, color, strong){
+  if(pts.length < 2) return;
+  const P = pts.map(q=>[q[0]*zoom+zoom/2, q[1]*zoom+zoom/2]), n = P.length, hd = Math.max(8, zoom*1.6);
+  const ang = Math.atan2(P[n-1][1]-P[n-2][1], P[n-1][0]-P[n-2][0]);
+  ctx.globalAlpha = strong ? 1 : 0.55; ctx.lineJoin = 'round';
+  [['#000',5],[color,2.5]].forEach(([c,w])=>{
+    ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = w; ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(P[0][0],P[0][1]); for(let i=1;i<n;i++) ctx.lineTo(P[i][0],P[i][1]); ctx.stroke();
+    const bx = P[n-1][0], by = P[n-1][1];
+    ctx.beginPath(); ctx.moveTo(bx,by); ctx.lineTo(bx-hd*Math.cos(ang-0.45), by-hd*Math.sin(ang-0.45)); ctx.lineTo(bx-hd*Math.cos(ang+0.45), by-hd*Math.sin(ang+0.45)); ctx.closePath(); ctx.fill();
+    const r0 = w+2; ctx.fillRect(P[0][0]-r0, P[0][1]-r0, r0*2, r0*2);                                // square (pixel) root and joints
+    P.slice(1,-1).forEach(q=>{ const r = w*0.9; ctx.fillRect(q[0]-r, q[1]-r, r*2, r*2); });
+  });
+  ctx.globalAlpha = 1;
+}
+/* Freehand stroke -> a smooth bone: close to a straight line = a plain arrow (null); otherwise smoothed and resampled to 4-8 joints. */
+function smoothPath(raw){
+  let q = raw.filter((p,i)=>i===0 || Math.hypot(p[0]-raw[i-1][0], p[1]-raw[i-1][1]) >= 0.8);
+  if(q.length < 3) return null;
+  const a = q[0], b = q[q.length-1], L = Math.hypot(b[0]-a[0], b[1]-a[1]); if(L < 3) return null;
+  let dev = 0; q.forEach(p=>{ dev = Math.max(dev, Math.abs((p[0]-a[0])*(b[1]-a[1])-(p[1]-a[1])*(b[0]-a[0]))/L); });
+  if(dev < 2) return null;
+  for(let pass=0; pass<3; pass++) q = q.map((p,i)=> (i===0 || i===q.length-1) ? p : [(q[i-1][0]+p[0]+q[i+1][0])/3, (q[i-1][1]+p[1]+q[i+1][1])/3]);
+  const cum = [0]; for(let i=1;i<q.length;i++) cum.push(cum[i-1] + Math.hypot(q[i][0]-q[i-1][0], q[i][1]-q[i-1][1]));
+  const tot = cum[cum.length-1], k = Math.min(8, Math.max(4, Math.round(tot/6))), out = [];
+  for(let j=0;j<k;j++){ const t0 = tot*j/(k-1); let i = 1; while(i < cum.length-1 && cum[i] < t0) i++;
+    const t = (t0-cum[i-1])/Math.max(1e-6, cum[i]-cum[i-1]);
+    out.push([+(q[i-1][0]+(q[i][0]-q[i-1][0])*t).toFixed(1), +(q[i-1][1]+(q[i][1]-q[i-1][1])*t).toFixed(1)]); }
+  return out;
+}
+function drawArrow(a, b, color, auto, strong){
+  const ax = a[0]*zoom+zoom/2, ay = a[1]*zoom+zoom/2, bx = b[0]*zoom+zoom/2, by = b[1]*zoom+zoom/2;
+  const ang = Math.atan2(by-ay, bx-ax), hd = Math.max(8, zoom*1.6);
+  ctx.globalAlpha = strong ? 1 : 0.55;
+  [['#000',5],[color,2.5]].forEach(([c,w])=>{
+    ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = w; ctx.setLineDash(auto ? [6,4] : []);
+    ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(bx,by); ctx.lineTo(bx-hd*Math.cos(ang-0.45), by-hd*Math.sin(ang-0.45)); ctx.lineTo(bx-hd*Math.cos(ang+0.45), by-hd*Math.sin(ang+0.45)); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.arc(ax,ay,w+2,0,6.3); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+}
+/* Guess the arrow of a part: it hangs from where it touches the rest of the sprite and points to its far end. */
+function autoArrow(p, pick){
+  const mask = pixelsOf(p); if(!mask.length || !img.width) return;
+  const W = img.width, H = img.height, inM = new Uint8Array(W*H);
+  mask.forEach(([x,y])=>{ inM[y*W+x] = 1; });
+  const cen = l => [l.reduce((s,q)=>s+q[0],0)/l.length, l.reduce((s,q)=>s+q[1],0)/l.length];
+  const att = mask.filter(([x,y])=>[[1,0],[-1,0],[0,1],[0,-1]].some(([dx,dy])=>{ const a = x+dx, b = y+dy;
+    return a>=0 && b>=0 && a<W && b<H && !inM[b*W+a] && opaque([a,b]); }));
+  let root = null;
+  if(att.length >= 3){                       // contact patches with the rest of the sprite
+    const mc = cen(mask), key = q=>q[1]*W+q[0], left = new Map(att.map(q=>[key(q),q])), groups = [];
+    while(left.size){ const [k0,q0] = left.entries().next().value; left.delete(k0); const g = [q0], st = [q0];
+      while(st.length){ const [x,y] = st.pop();
+        for(let dy=-2;dy<=2;dy++) for(let dx=-2;dx<=2;dx++){ const k = (y+dy)*W+x+dx, q = left.get(k); if(q){ left.delete(k); g.push(q); st.push(q); } } }
+      groups.push(g); }
+    const big = Math.max(...groups.map(g=>g.length)), upper = groups.filter(g=>cen(g)[1] < mc[1] && g.length >= 0.25*big);
+    if(pick==='largest') root = cen(groups.reduce((a,b)=>a.length>=b.length?a:b));          // rigid part (arm): the biggest joint with the body
+    else if(upper.length) root = cen(upper.reduce((a,b)=>a.length>=b.length?a:b));     // things hang down: only a contact above the middle counts
+  }
+  if(!root){                                  // no usable contact (bangs lie on the face, hair mass): it hangs from its top edge
+    const ys = mask.map(q=>q[1]).sort((a,b)=>a-b), cut = ys[Math.floor(ys.length*0.1)];
+    root = cen(mask.filter(q=>q[1]<=cut));
+  }
+  // direction = where the mass of the part lies as seen from the root (far pixels count more); a symmetric skirt -> straight down
+  let vx = 0, vy = 0; mask.forEach(([x,y])=>{ const dx = x-root[0], dy = y-root[1], w = Math.hypot(dx,dy); vx += dx*w; vy += dy*w; });
+  const vn = Math.hypot(vx,vy) || 1; vx /= vn; vy /= vn;
+  const proj = mask.map(([x,y])=>(x-root[0])*vx+(y-root[1])*vy).sort((a,b)=>a-b), L = Math.max(2, proj[Math.floor(proj.length*0.92)]);
+  p.root = root.map(Math.round); p.tip = [Math.round(root[0]+vx*L), Math.round(root[1]+vy*L)];
+}
+function refreshArrows(){ parts.forEach(p=>{ if(p.motion.type==='phys' && p.arrowAuto) autoArrow(p, p.motion.rigid ? 'largest' : undefined); }); }
+function fW(){ return img.width + 2 * (6 + roomV()); } function fH(){ return img.height + 2 * (6 + roomV()); }   // one animation frame
+function viewW(){ return mode === 'frame' ? fW() : img.width; } function viewH(){ return mode === 'frame' ? fH() : img.height; }
+function px(e){ const r = cv.getBoundingClientRect(); return [Math.floor((e.clientX-r.left)/r.width*viewW()), Math.floor((e.clientY-r.top)/r.height*viewH())]; }
+function lineBetween(a,b){ const n=Math.max(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]),1), o=[];
+  for(let i=0;i<=n;i++) o.push([Math.round(a[0]+(b[0]-a[0])*i/n), Math.round(a[1]+(b[1]-a[1])*i/n)]); return o; }
+function inBounds(p){ return p[0]>=0&&p[1]>=0&&p[0]<viewW()&&p[1]<viewH(); }
+
+/* ---- undo for cutting: every change replaces part.mask by a new array, so a snapshot is just the old array ---- */
+let cutUndo = [], cutRedo = [];
+function cutSnap(part){ cutUndo.push([part, part.mask]); if(cutUndo.length > 80) cutUndo.shift(); cutRedo = []; }
+function cutStep(from, to){
+  if(!from.length) return; PXI.sfx(from === cutUndo ? 'undo' : 'redo'); const [p, m] = from.pop(); to.push([p, p.mask]); p.mask = m;
+  const k = parts.indexOf(p); if(k >= 0) cur = k; renderParts(); draw(); autoPreview();
+}
+function brushPts(p){ const b = +$('brush').value, o = [];
+  for(let dy=-b;dy<=b;dy++) for(let dx=-b;dx<=b;dx++) if(dx*dx+dy*dy<=b*b+.5) o.push([p[0]+dx,p[1]+dy]); return o; }
+function stamp(p, kind){
+  const part = ensurePart(), key = q=>q[0]+','+q[1], set = new Set(part.mask.map(key)), fresh = [];
+  brushPts(p).forEach(q=>{ if(!inBounds(q)) return; const k = key(q);
+    if(kind==='addpx' && opaque(q)){ if(!set.has(k)){ set.add(k); fresh.push(q); } }
+    else if(kind==='subpx' && set.has(k)){ set.delete(k); fresh.push(q); } });
+  if(!fresh.length) return;
+  part.mask = [...set].map(s=>s.split(',').map(Number));
+  fxFlash(fresh, kind==='addpx' ? FX_ADD : FX_SUB); PXI.sfx(kind==='addpx' ? 'add' : 'sub');
+}
+let alphaData = null;
+function opaque(q){ return alphaData && alphaData[(q[1]*img.width+q[0])*4+3] > 127; }
+
+/* Magic wand: the connected pixels whose colour is (nearly) the clicked one. Pixels already cut into another part are skipped. */
+function wandRegion(q){
+  if(tool === 'smart') return smartRegion(q);
+  const W = img.width, H = img.height, c0 = spriteRGB(q[1]*W+q[0]); if(c0 < 0) return [];
+  const tol = +$('tol').value, claimed = new Uint8Array(W*H);
+  if(!editBreath) parts.forEach((p,k)=>{ if(k !== cur) p.mask.forEach(([x,y])=>{ claimed[y*W+x] = 1; }); });
+  const r0 = (c0>>16)&255, g0 = (c0>>8)&255, b0 = c0&255;
+  const ok = i=>{ if(claimed[i]) return false; const c = spriteRGB(i); if(c < 0) return false;
+    return Math.abs(((c>>16)&255)-r0) + Math.abs(((c>>8)&255)-g0) + Math.abs((c&255)-b0) <= tol; };
+  const start = q[1]*W+q[0]; if(!ok(start)) return [];
+  const seen = new Uint8Array(W*H), st = [start], out = []; seen[start] = 1;
+  while(st.length){ const i = st.pop(), x = i%W, y = (i/W)|0; out.push([x,y]);
+    for(const j of [x>0?i-1:-1, x<W-1?i+1:-1, y>0?i-W:-1, y<H-1?i+W:-1]) if(j>=0 && !seen[j]){ seen[j] = 1; if(ok(j)) st.push(j); } }
+  return out;
+}
+/* Smart wand (smartwand.js): the whole patch of one colour ramp, with its outline and the specks inside it. The
+   colour analysis is done once per picture. */
+let swPrep = null;
+function smartRegion(q){
+  const W = img.width, H = img.height; if(!alphaData || !window.SmartWand) return [];
+  if(!swPrep){ const rgb = new Int32Array(W*H); for(let i=0;i<W*H;i++) rgb[i] = spriteRGB(i); swPrep = SmartWand.prepare(W, H, rgb); }
+  const claimed = new Uint8Array(W*H);
+  if(!editBreath) parts.forEach((p,k)=>{ if(k !== cur) p.mask.forEach(([x,y])=>{ claimed[y*W+x] = 1; }); });
+  return SmartWand.region(swPrep, q[0], q[1], +$('smartLv').value, claimed);
+}
+const SMART_LV = ['只选点到的这一种颜色', '很接近的深浅才算一块', '同一组深浅算一块', '放宽一些', '最宽：差得较多的颜色也算一块'];
+function setSmartLv(v){
+  const s = $('smartLv'); v = Math.max(+s.min, Math.min(+s.max, v)); if(v === +s.value) return;
+  PXI.sfx(v > +s.value ? 'zin' : 'zout'); s.value = v; $('smartLvv').textContent = v; PXI.rangeFill(s); fxSoon(true);
+  status('选取范围 ' + v + '：' + SMART_LV[v-1]);
+}
+function wandClick(q, remove){
+  const part = ensurePart(), reg = wandRegion(q);
+  if(!reg.length){ status('这里选不了：是透明的，或者这块已经属于别的部件'); PXI.sfx('err'); return; }
+  const key = a=>a[0]+','+a[1], set = new Set(part.mask.map(key)), inside = set.has(key(q));
+  cutSnap(part);
+  if(remove || inside){ reg.forEach(r=>set.delete(key(r))); status(`“${part.name}”：去掉了 ${reg.length} 个像素`); fxFlash(reg, FX_SUB, q); PXI.sfx('unwand'); }
+  else { reg.forEach(r=>set.add(key(r))); status(tool === 'smart' ? `“${part.name}”：加上了 ${reg.length} 个像素（选多了 / 选少了：Alt+滚轮调选取范围，现在是 ${$('smartLv').value}）` : `“${part.name}”：加上了 ${reg.length} 个像素（颜色相近的另一块，再点一下）`); fxFlash(reg, FX_ADD, q); PXI.sfx('wand'); }
+  part.mask = [...set].map(s=>s.split(',').map(Number));
+  renderParts(); draw(); autoPreview();
+}
+
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{
+  if(mode==='frame'){ fDown(e); return; }
+  if(mode==='layer'){ lDown(e); return; }
+  const p = px(e); if(!inBounds(p)) return;
+  if(windSrc){ const f = pxf(e); if(Math.hypot(f[0]-(windSrc[0]+0.5), f[1]-(windSrc[1]+0.5)) <= Math.max(2.5, 14/zoom)){ windDrag = true; try{ cv.setPointerCapture(e.pointerId); }catch(_){} return; } }
+  { const cp = parts[cur];                                                    // grab the fixed axis of the current part
+    if(cp && !editBreath && (cp.motion.rigid || cp.motion.type==='swing')){ const pv = cp.motion.rigid ? cp.root : cp.pivot;
+      if(pv && (pv[0] || pv[1])){ const f = pxf(e); if(Math.hypot(f[0]-(pv[0]+0.5), f[1]-(pv[1]+0.5)) <= Math.max(2.2, 12/zoom)){ pivotDrag = cp; try{ cv.setPointerCapture(e.pointerId); }catch(_){} return; } } } }
+  dragButton = e.button;
+  if(tool==='lid' || (tool==='pivot' && !editBreath && parts[cur] && parts[cur].motion.type==='blink')){
+    const part = parts[cur];
+    if(editBreath || !part || part.motion.type !== 'blink'){ status('先在右侧选中「眼睛」部件，再画闭眼线'); PXI.sfx('err'); return; }
+    lidDrag = {part, pts:[pxf(e)]}; try{ cv.setPointerCapture(e.pointerId); }catch(_){} draw(); return; }
+  if(tool==='pivot'){
+    if(editBreath){ status('先在右侧选一个部件，再画它的箭头 / 曲线'); return; }
+    const part = ensurePart();
+    if(part.motion.type==='phys'){ arrowDrag = {part, a:p, b:p, pts:[pxf(e)]}; cv.setPointerCapture(e.pointerId); draw(); return; }
+    part.pivot = p; setTool(lastWand); renderParts(); draw(); autoPreview(); return; }
+  if(tool==='bob'){ bobRowPx = p[1]; $('bobRow').value = p[1]; setTool(lastWand); draw(); autoPreview(); return; }
+  if(tool==='wand' || tool==='smart'){ wandClick(p, e.button===2 || e.altKey); return; }
+  const part = ensurePart(); cutSnap(part);
+  drawing = true; last = p; cv.setPointerCapture(e.pointerId);
+  curTool = (e.button===2) ? 'subpx' : tool;           // right button always erases
+  stamp(p, curTool); draw();
+});
+let curTool = 'addpx';
+cv.addEventListener('pointermove',e=>{
+  if(mode==='frame'){ fMove(e); return; }
+  if(mode==='layer'){ lMove(e); return; }
+  if(lidDrag){ const f = pxf(e), lp = lidDrag.pts[lidDrag.pts.length-1]; if(Math.hypot(f[0]-lp[0], f[1]-lp[1]) >= 0.4) lidDrag.pts.push(f); draw(); return; }
+  if(pivotDrag){ const f = pxf(e), x = Math.max(0,Math.min(img.width-1,Math.round(f[0]-0.5))), y = Math.max(0,Math.min(img.height-1,Math.round(f[1]-0.5)));
+    if(pivotDrag.motion.rigid){ pivotDrag.root = [x,y]; pivotDrag.arrowAuto = false; if(!pivotDrag.tip) pivotDrag.tip = [x, Math.max(0,y-10)]; } else pivotDrag.pivot = [x,y];
+    draw(); return; }
+  if(windDrag){ const f = pxf(e); windSrc = [Math.max(0,Math.min(img.width-1,Math.round(f[0]-0.5))), Math.max(0,Math.min(img.height-1,Math.round(f[1]-0.5)))]; draw(); return; }
+  if(arrowDrag){ const q = px(e); arrowDrag.b = [Math.max(0,Math.min(img.width-1,q[0])), Math.max(0,Math.min(img.height-1,q[1]))];
+    const f = pxf(e), lp = arrowDrag.pts[arrowDrag.pts.length-1]; if(Math.hypot(f[0]-lp[0], f[1]-lp[1]) >= 0.7) arrowDrag.pts.push([Math.max(0,Math.min(img.width,f[0])), Math.max(0,Math.min(img.height,f[1]))]);
+    draw(); return; }
+  if(!drawing) return; const p = px(e); if(!inBounds(p)) return;
+  lineBetween(last,p).forEach(q=>stamp(q, curTool)); last = p; draw();
+});
+cv.addEventListener('pointerup',e=>{
+  if(mode==='frame'){ fUp(e); return; }
+  if(mode==='layer'){ lUp(e); return; }
+  if(lidDrag){ finishLid(); return; }
+  if(pivotDrag){ pivotDrag = null; renderParts(); autoPreview(); status('固定轴已移动'); return; }
+  if(windDrag){ windDrag = false; autoPreview(); return; }
+  if(arrowDrag){ const {part, a, b, pts} = arrowDrag; arrowDrag = null;
+    const bone = smoothPath(pts.map(q=>[q[0]-0.5, q[1]-0.5]));
+    if(bone){ part.path = bone; part.root = bone[0].map(Math.round); part.tip = bone[bone.length-1].map(Math.round); part.arrowAuto = false;
+      status(`“${part.name}”：骨骼曲线已设（${bone.length} 个关节）：动作会沿着它从根部传到末端`); setTool(lastWand); }
+    else if(Math.hypot(b[0]-a[0], b[1]-a[1]) >= 2){ part.path = null; part.root = a; part.tip = b; part.arrowAuto = false; status(`“${part.name}”：箭头已设（想要弯曲的骨骼：拖的时候画一条弯线）`); setTool(lastWand); }
+    else if(part.motion.rigid){ part.root = a; part.arrowAuto = false; if(!part.tip) part.tip = [a[0], Math.max(0,a[1]-10)]; status(`“${part.name}”：固定轴已设在 (${a[0]}, ${a[1]})（想改方向：属性里点“反转”）`); setTool(lastWand); }
+    else status('按住鼠标，从“挂着的地方”拖到“末端”再松开；弯的东西就拖一条弯线');
+    renderParts(); draw(); autoPreview(); return; }
+  if(!drawing) return; drawing = false; renderParts(); draw(); autoPreview();
+});
+
+/* =====================================================================================
+   Layers. Every part owns its pixels (p.px, an Int32Array of rgb or -1 per sprite pixel); until it is edited
+   they are simply "the sprite inside the cut mask". The body is the sprite minus the cut parts, plus an overlay of
+   hand edits (bodyOv: -2 = unchanged, -1 = erased, else rgb). p.mask stays what was cut OUT of the body.
+   ===================================================================================== */
+const NPX = ()=>img.width*img.height;
+function spriteRGB(i){ return alphaData[i*4+3] > 127 ? (alphaData[i*4]<<16)|(alphaData[i*4+1]<<8)|alphaData[i*4+2] : -1; }
+function isLayer(p){ return p.motion.type !== 'blink' && p.motion.type !== 'twinkle' && p.motion.type !== 'head'; }   // eyes, glints and the head stay on the body
+function hasPx(p){ return !!p.px && p._pxMask === p.mask; }             // cut again -> the hand edits no longer fit
+function partContent(p){
+  if(hasPx(p)) return p.px;
+  p.px = null;
+  const a = new Int32Array(NPX()).fill(-1), W = img.width;
+  p.mask.forEach(([x,y])=>{ a[y*W+x] = spriteRGB(y*W+x); }); return a;
+}
+function autoBody(){                                                     // the sprite minus everything that was cut out
+  const n = NPX(), W = img.width, a = new Int32Array(n);
+  for(let i=0;i<n;i++) a[i] = spriteRGB(i);
+  parts.forEach(p=>{ if(isLayer(p)) p.mask.forEach(([x,y])=>{ a[y*W+x] = -1; }); });
+  return a;
+}
+function bodyContent(){
+  const a = autoBody();
+  if(bodyOv) for(let i=0;i<a.length;i++) if(bodyOv[i] !== -2) a[i] = bodyOv[i];
+  return a;
+}
+function pixelsOf(p){
+  if(!hasPx(p)) return p.mask;
+  const W = img.width, o = []; for(let i=0;i<p.px.length;i++) if(p.px[i] >= 0) o.push([i%W,(i/W)|0]); return o;
+}
+function targetIsBody(){ return bodySel || cur < 0 || !isLayer(parts[cur]); }
+function ownPx(p){ if(!hasPx(p)){ p.px = partContent(p); p._pxMask = p.mask; } return p.px; }
+function ownBody(){ if(!bodyOv) bodyOv = new Int32Array(NPX()).fill(-2); return bodyOv; }
+function lState(){ return {body: bodyOv ? bodyOv.slice() : null,
+  px: parts.map(p=>[p, hasPx(p) ? p.px.slice() : null, p._pxMask, p.root, p.tip, p.pivot.slice(), p.arrowAuto])}; }
+function lRestore(st){ bodyOv = st.body; st.px.forEach(([p,a,m,r,t,pv,au])=>{ p.px = a; p._pxMask = m; p.root = r; p.tip = t; p.pivot = pv; p.arrowAuto = au; }); }
+function lSnap(){ lUndo.push(lState()); if(lUndo.length > 40) lUndo.shift(); lRedo = []; }
+function lStep(from, to){ if(!from.length) return; PXI.sfx(from === lUndo ? 'undo' : 'redo'); lFloat = null; to.push(lState()); lRestore(from.pop()); renderParts(); draw(); autoPreview(); }
+function layerStack(){                                                   // bottom -> top, as the animation draws them
+  const ok = p=>isLayer(p) && (p.mask.length || hasPx(p));
+  return [...parts.filter(p=>ok(p) && p.layer==='back').map(p=>({p, a:partContent(p)})), {p:null, a:bodyContent()},
+          ...parts.filter(p=>ok(p) && p.layer!=='back').map(p=>({p, a:partContent(p)}))];
+}
+function bbox(a){
+  const W = img.width; let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for(let i=0;i<a.length;i++) if(a[i] >= 0){ const x = i%W, y = (i/W)|0; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+  return x1 < 0 ? null : [x0,y0,x1,y1];
+}
+const tmpC = document.createElement('canvas');
+function drawLayers(){
+  const W = img.width, H = img.height, view = $('lview').value, tb = targetIsBody(), curP = tb ? null : parts[cur];
+  tmpC.width = W; tmpC.height = H; const tx = tmpC.getContext('2d'); ctx.imageSmoothingEnabled = false;
+  layerStack().forEach(({p,a})=>{
+    const isCur = tb ? p===null : p===curP; if(view==='solo' && !isCur) return;
+    if(isCur && lDrag && lDrag.preview) a = lDrag.preview;
+    const id = tx.createImageData(W,H), d = id.data;
+    for(let i=0;i<a.length;i++){ const v = a[i]; if(v >= 0){ d[i*4] = (v>>16)&255; d[i*4+1] = (v>>8)&255; d[i*4+2] = v&255; d[i*4+3] = 255; } }
+    tx.putImageData(id,0,0); ctx.globalAlpha = (view==='dim' && !isCur) ? 0.3 : 1; ctx.drawImage(tmpC,0,0,cv.width,cv.height);
+  });
+  ctx.globalAlpha = 1;
+  const sr = (lDrag && lDrag.kind==='sel') ? selRect(lDrag.a, lDrag.b) : lSel;
+  if(sr){ const x = sr[0]*zoom, y = sr[1]*zoom, w = (sr[2]-sr[0]+1)*zoom, h = (sr[3]-sr[1]+1)*zoom;
+    ctx.lineWidth = 1.5; ctx.strokeStyle = '#000'; ctx.strokeRect(x,y,w,h); ctx.strokeStyle = '#fff'; ctx.setLineDash([4,4]); ctx.strokeRect(x,y,w,h); ctx.setLineDash([]); }
+  if(ltool==='xform' || ltool==='warp'){
+    const p = tgt(); let q = (lFloat && lFloat.p === p) ? lFloat.quad : null;
+    if(!q && (p || lSel)){ const f = floatStart(); if(f) q = f.quad; }
+    if(!q) return;
+    const hs = Math.max(6, zoom);
+    for(const [c,w,dash] of [['#000',3,[]],['#ffff66',1.5,[5,4]]]){ ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash(dash);
+      ctx.beginPath(); q.forEach((k,i)=>i ? ctx.lineTo(k[0]*zoom,k[1]*zoom) : ctx.moveTo(k[0]*zoom,k[1]*zoom)); ctx.closePath(); ctx.stroke(); }
+    ctx.setLineDash([]);
+    quadHandles(ltool, q).forEach(hd=>{ const round = hd.h.edge !== undefined;
+      ctx.fillStyle = '#000'; ctx.fillRect(hd.x*zoom-hs/2-1, hd.y*zoom-hs/2-1, hs+2, hs+2);
+      ctx.fillStyle = round ? '#7dd3fc' : '#ffff66'; ctx.fillRect(hd.x*zoom-hs/2, hd.y*zoom-hs/2, hs, hs); });
+  }
+}
+function pxf(e){ const r = cv.getBoundingClientRect(); return [(e.clientX-r.left)/r.width*viewW(), (e.clientY-r.top)/r.height*viewH()]; }
+function selRect(a, b){ return [Math.min(a[0],b[0]), Math.min(a[1],b[1]), Math.max(a[0],b[0]), Math.max(a[1],b[1])]; }
+function tgt(){ return targetIsBody() ? null : parts[cur]; }                // null = the body layer
+function getContent(p){ return p ? partContent(p) : bodyContent(); }
+function setContent(p, arr){
+  if(p){ p.px = arr; p._pxMask = p.mask; return; }
+  const a0 = autoBody(), ov = new Int32Array(arr.length).fill(-2); let any = false;
+  for(let i=0;i<arr.length;i++) if(arr[i] !== a0[i]){ ov[i] = arr[i]; any = true; }
+  bodyOv = any ? ov : null;
+}
+function inSel(i){ if(!lSel) return true; const x = i%img.width, y = (i/img.width)|0; return x>=lSel[0] && x<=lSel[2] && y>=lSel[1] && y<=lSel[3]; }
+/* "Floating" pixels: what move / stretch / deform act on (the selection, or the whole part). They are lifted once and
+   every further drag re-samples from that ORIGINAL copy, so repeated adjustments do not degrade the pixels. */
+function floatStart(){
+  const p = tgt(), content = getContent(p), src = new Int32Array(content.length).fill(-1), rest = content.slice();
+  for(let i=0;i<content.length;i++) if(content[i] >= 0 && inSel(i)){ src[i] = content[i]; rest[i] = -1; }
+  const b = bbox(src); if(!b) return null;
+  return {p, src, rest, b0:b, quad:[[b[0],b[1]],[b[2]+1,b[1]],[b[2]+1,b[3]+1],[b[0],b[3]+1]]};
+}
+function quadBox(q){ const xs = q.map(c=>c[0]), ys = q.map(c=>c[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; }
+function bilinear(u, v, q){ const [a,b,c,d] = q;
+  return [a[0]*(1-u)*(1-v)+b[0]*u*(1-v)+c[0]*u*v+d[0]*(1-u)*v, a[1]*(1-u)*(1-v)+b[1]*u*(1-v)+c[1]*u*v+d[1]*(1-u)*v]; }
+function invBilinear(x, y, q){                                            // (u,v) in the quad a,b,c,d for the point, or null
+  const [a,b,c,d] = q, ex = b[0]-a[0], ey = b[1]-a[1], fx = d[0]-a[0], fy = d[1]-a[1];
+  const gx = a[0]-b[0]+c[0]-d[0], gy = a[1]-b[1]+c[1]-d[1], hx = x-a[0], hy = y-a[1];
+  const k2 = gx*fy-gy*fx, k1 = ex*fy-ey*fx + hx*gy-hy*gx, k0 = hx*ey-hy*ex;
+  const uOf = v => { const dx = ex+gx*v, dy = ey+gy*v; return Math.abs(dx) >= Math.abs(dy) ? (hx-fx*v)/dx : (hy-fy*v)/dy; };
+  const ok = (u,v) => u >= -1e-6 && u <= 1+1e-6 && v >= -1e-6 && v <= 1+1e-6, cl = t => Math.min(1, Math.max(0, t));
+  if(Math.abs(k2) < 1e-9){ if(Math.abs(k1) < 1e-12) return null; const v = -k0/k1, u = uOf(v); return ok(u,v) ? [cl(u),cl(v)] : null; }
+  let w = k1*k1-4*k0*k2; if(w < 0) return null; w = Math.sqrt(w);
+  for(const v of [(-k1-w)/(2*k2), (-k1+w)/(2*k2)]){ const u = uOf(v); if(ok(u,v)) return [cl(u),cl(v)]; }
+  return null;
+}
+function warp(fl){                                                        // nearest neighbour: no new colours
+  const {src, b0, quad, rest} = fl, W = img.width, H = img.height, out = rest.slice();
+  const ow = b0[2]-b0[0]+1, oh = b0[3]-b0[1]+1, bb = quadBox(quad);
+  for(let y=Math.max(0,Math.floor(bb[1])); y<=Math.min(H-1,Math.ceil(bb[3])-1); y++)
+    for(let x=Math.max(0,Math.floor(bb[0])); x<=Math.min(W-1,Math.ceil(bb[2])-1); x++){
+      const uv = invBilinear(x+0.5, y+0.5, quad); if(!uv) continue;
+      const v = src[(b0[1]+Math.min(oh-1, Math.floor(uv[1]*oh)))*W + b0[0]+Math.min(ow-1, Math.floor(uv[0]*ow))];
+      if(v >= 0) out[y*W+x] = v; }
+  return out;
+}
+function quadHandles(tool, q){
+  const o = [];
+  if(tool==='warp'){ q.forEach((c,k)=>{ o.push({x:c[0], y:c[1], h:{corner:k}}); const n = q[(k+1)%4]; o.push({x:(c[0]+n[0])/2, y:(c[1]+n[1])/2, h:{edge:k}}); }); }
+  else { const b = quadBox(q); for(const fx of [0,.5,1]) for(const fy of [0,.5,1]) if(!(fx===.5 && fy===.5)) o.push({x:b[0]+(b[2]-b[0])*fx, y:b[1]+(b[3]-b[1])*fy, h:{sx:fx*2-1, sy:fy*2-1}}); }
+  return o;
+}
+function hitQuad(tool, pf, q){
+  let best = null, bd = Math.max(0.8, 7/zoom);
+  quadHandles(tool, q).forEach(hd=>{ const d = Math.max(Math.abs(pf[0]-hd.x), Math.abs(pf[1]-hd.y)); if(d <= bd){ bd = d; best = hd.h; } });
+  if(best) return best;
+  const b = quadBox(q), inside = tool==='warp' ? !!invBilinear(pf[0],pf[1],q) : (pf[0]>=b[0] && pf[0]<=b[2] && pf[1]>=b[1] && pf[1]<=b[3]);
+  return inside ? {move:true} : null;
+}
+function dragQuad(h, q0, dx, dy){
+  if(h.move) return q0.map(c=>[c[0]+dx, c[1]+dy]);
+  if(h.corner !== undefined) return q0.map((c,k)=>k===h.corner ? [c[0]+dx, c[1]+dy] : c.slice());
+  if(h.edge !== undefined) return q0.map((c,k)=>(k===h.edge || k===(h.edge+1)%4) ? [c[0]+dx, c[1]+dy] : c.slice());
+  const b = quadBox(q0); let x0 = b[0], y0 = b[1], x1 = b[2], y1 = b[3];
+  if(h.sx<0) x0 = Math.min(b[0]+dx, b[2]-1); if(h.sx>0) x1 = Math.max(b[2]+dx, b[0]+1);
+  if(h.sy<0) y0 = Math.min(b[1]+dy, b[3]-1); if(h.sy>0) y1 = Math.max(b[3]+dy, b[1]+1);
+  const kx = (x1-x0)/((b[2]-b[0])||1), ky = (y1-y0)/((b[3]-b[1])||1);
+  return q0.map(c=>[x0+(c[0]-b[0])*kx, y0+(c[1]-b[1])*ky]);
+}
+function lPut(x, y, v){
+  if(x<0 || y<0 || x>=img.width || y>=img.height) return; const i = y*img.width+x;
+  if(targetIsBody()) ownBody()[i] = v; else ownPx(parts[cur])[i] = v;
+}
+function lBrushPts(q){ const n = +$('lsize').value, o = Math.floor(n/2), r = [];
+  for(let dy=0;dy<n;dy++) for(let dx=0;dx<n;dx++) r.push([q[0]-o+dx, q[1]-o+dy]); return r; }
+function lStamp(q){ const v = ltool==='erase' ? -1 : ink, pts = lBrushPts(q).filter(inBounds);
+  pts.forEach(([x,y])=>lPut(x, y, v));
+  const seen = lDrag && lDrag.kind==='paint' ? (lDrag.flashed = lDrag.flashed || new Set()) : new Set();
+  const fresh = pts.filter(([x,y])=>{ const k = y*img.width+x; if(seen.has(k)) return false; seen.add(k); return true; });
+  if(fresh.length){ fxFlash(fresh, ltool==='erase' ? FX_ERASE : FX_ADD); PXI.sfx(ltool==='erase' ? 'sub' : 'add'); } }
+function lPick(q){ if(!inBounds(q)) return; const i = q[1]*img.width+q[0], st = layerStack();
+  for(let k=st.length-1;k>=0;k--) if(st[k].a[i] >= 0){ setInk(st[k].a[i]); PXI.sfx('pick'); fxFlash([q], FX_ADD); return; } }
+function lDown(e){
+  const q = px(e), pf = pxf(e); cv.setPointerCapture(e.pointerId);
+  if(ltool==='pick' || e.altKey || e.button===2){ lPick(q); if(ltool==='pick') setLTool('pen'); return; }
+  const cl = c => [Math.max(0,Math.min(img.width-1,c[0])), Math.max(0,Math.min(img.height-1,c[1]))];
+  if(ltool==='sel'){ lDrag = {kind:'sel', a:cl(q), b:cl(q)}; return; }
+  if(ltool==='xform' || ltool==='warp'){
+    const p = tgt();
+    if(!p && !lSel){ status('「身体」图层要先用“框选”圈出一块，才能移动 / 拉伸 / 变形'); return; }
+    if(!(lFloat && lFloat.p === p)) lFloat = floatStart();
+    if(!lFloat){ status('这里没有可以变形的像素'); return; }
+    const h = hitQuad(ltool, pf, lFloat.quad);
+    if(!h){ status(ltool==='warp' ? '拖黄色角点 = 只动这个角；拖蓝色边中点 = 斜切；拖框内 = 移动' : '拖框内 = 移动；拖小方块 = 拉伸'); return; }
+    lDrag = {kind:'quad', h, start:pf, quad0:lFloat.quad.map(c=>c.slice()), preview:null, snap:lState(), moved:false}; return;
+  }
+  if(!inBounds(q)) return;
+  lFloat = null; lSnap(); lDrag = {kind:'paint', last:q}; lStamp(q); draw();
+}
+function lMove(e){
+  if(!lDrag) return; const q = px(e);
+  if(lDrag.kind==='paint'){ lineBetween(lDrag.last, q).forEach(lStamp); lDrag.last = q; draw(); return; }
+  if(lDrag.kind==='sel'){ lDrag.b = [Math.max(0,Math.min(img.width-1,q[0])), Math.max(0,Math.min(img.height-1,q[1]))]; draw(); return; }
+  const pf = pxf(e), dx = Math.round(pf[0]-lDrag.start[0]), dy = Math.round(pf[1]-lDrag.start[1]);
+  lFloat.quad = dragQuad(lDrag.h, lDrag.quad0, dx, dy); lDrag.moved = !!(dx || dy);
+  lDrag.preview = warp(lFloat); draw();
+}
+function lUp(){
+  if(!lDrag) return; const d = lDrag; lDrag = null;
+  if(d.kind==='sel'){
+    const r = selRect(d.a, d.b); lFloat = null;
+    if(r[2]-r[0] >= 1 || r[3]-r[1] >= 1){ lSel = r; status(`已框选 ${r[2]-r[0]+1}×${r[3]-r[1]+1}：现在用“移动 / 拉伸”或“变形”只会动这一块（Delete 删除，Esc 取消框选）`); }
+    else { lSel = null; status('已取消框选'); }
+    draw(); return;
+  }
+  if(d.kind==='quad'){
+    if(d.preview && d.moved){
+      lUndo.push(d.snap); if(lUndo.length > 40) lUndo.shift(); lRedo = [];
+      const p = lFloat.p; setContent(p, d.preview);
+      if(p && !lSel){                              // the whole part moved: its arrow / pivot go with it
+        const mp = pt => { const uv = invBilinear(pt[0]+0.5, pt[1]+0.5, d.quad0); if(!uv) return pt; const r = bilinear(uv[0], uv[1], lFloat.quad); return [Math.round(r[0]-0.5), Math.round(r[1]-0.5)]; };
+        if(!p.arrowAuto && p.root && p.tip){ p.root = mp(p.root); p.tip = mp(p.tip); if(p.path) p.path = p.path.map(q=>{ const r = mp([Math.round(q[0]), Math.round(q[1])]); return [r[0], r[1]]; }); }
+        if(p.pivot[0] || p.pivot[1]) p.pivot = mp(p.pivot);
+      }
+      status(`“${p ? p.name : '身体'}”已${d.h.move ? '移动' : (d.h.corner !== undefined || d.h.edge !== undefined) ? '变形' : '拉伸'}`);
+    } else lFloat.quad = d.quad0;
+  }
+  renderParts(); layerInfo(); draw(); autoPreview();
+}
+function deleteSelection(){
+  if(!lSel) return; lSnap(); const p = tgt(), c = getContent(p).slice(); let n = 0;
+  for(let i=0;i<c.length;i++) if(c[i] >= 0 && inSel(i)){ c[i] = -1; n++; }
+  setContent(p, c); lFloat = null; renderParts(); layerInfo(); draw(); autoPreview(); status(`已删除框选里的 ${n} 个像素`);
+}
+/* Fill what the cut parts were hiding: every hole pixel takes the nearest body colour, preferring real surface
+   colours over the dark outline that usually runs along the cut. */
+function fillHoles(){
+  const W = img.width, H = img.height, n = W*H, body = bodyContent();
+  const hole = new Uint8Array(n); let todo = 0;
+  for(let i=0;i<n;i++) if(body[i] < 0 && spriteRGB(i) >= 0 && !(bodyOv && bodyOv[i] === -1)){ hole[i] = 1; todo++; }
+  if(!todo){ status('身体图层上没有需要补的洞'); return; }
+  lFloat = null; lSnap(); const ov = ownBody(), luma = v => 0.299*((v>>16)&255)+0.587*((v>>8)&255)+0.114*(v&255);
+  for(const pass of [0,1]){                       // 0: light sources, may cross up to 3 outline pixels; 1: whatever is left
+    const carry = new Int32Array(n).fill(-1), depth = new Uint8Array(n), q = [];
+    for(let i=0;i<n;i++) if(body[i] >= 0 && (pass || luma(body[i]) >= 70)){ carry[i] = body[i]; q.push(i); }
+    for(let h=0;h<q.length;h++){ const i = q[h], x = i%W, y = (i/W)|0;
+      for(const j of [x>0?i-1:-1, x<W-1?i+1:-1, y>0?i-W:-1, y<H-1?i+W:-1]){
+        if(j < 0 || carry[j] >= 0) continue;
+        if(hole[j]){ carry[j] = carry[i]; depth[j] = depth[i]; ov[j] = carry[i]; body[j] = carry[i]; hole[j] = 0; todo--; q.push(j); }
+        else if(!pass && body[j] >= 0 && depth[i] < 3){ carry[j] = carry[i]; depth[j] = depth[i]+1; q.push(j); }
+      } }
+    if(!todo) break;
+  }
+  bodySel = true; renderParts(); layerInfo(); draw(); autoPreview();
+  status('已自动补上被部件挡住的地方（补得不好的地方：选中「身体」图层，用吸管 + 画笔改）');
+}
+function setInk(v){ ink = v; $('inkSw').style.background = $('fInk').style.background = '#'+v.toString(16).padStart(6,'0');
+  document.querySelectorAll('#pal i').forEach(el=>el.style.outline = (+el.dataset.c===v) ? '2px solid #fff' : ''); }
+function buildPal(){
+  const m = new Map(); for(let i=0;i<NPX();i++){ const v = spriteRGB(i); if(v >= 0) m.set(v, (m.get(v)||0)+1); }
+  const list = [...m.entries()].sort((a,b)=>b[1]-a[1]).map(e=>e[0]);
+  $('pal').innerHTML = list.map(v=>`<i data-c="${v}" style="width:18px;height:18px;border-radius:3px;border:1px solid #0006;cursor:pointer;background:#${v.toString(16).padStart(6,'0')}"></i>`).join('');
+  setInk(list.length ? list[0] : 0);
+}
+$('pal').addEventListener('click',e=>{ if(e.target.dataset.c !== undefined){ setInk(+e.target.dataset.c); if(ltool!=='pen') setLTool('pen'); } });
+function setLTool(t){ ltool = t; if(t!=='xform' && t!=='warp') lFloat = null; LTOOLS.forEach(k=>$('l_'+k).classList.toggle('on', k===t)); draw(); }
+LTOOLS.forEach(k=>$('l_'+k).onclick = ()=>setLTool(k));
+function layerInfo(){
+  $('layerInfo').textContent = '当前图层：' + (targetIsBody() ? '身体（底图）' + (bodyOv ? ' · 已手改' : '') : parts[cur].name + (hasPx(parts[cur]) ? ' · 已手改' : ''));
+  $('l_body').classList.toggle('on', mode==='layer' && targetIsBody());
+}
+function setMode(m){
+  mode = m; $('m_layer').innerHTML = PXI.icon(m==='layer' ? 'undo' : 'fill', 'x2'); $('m_layer').classList.toggle('on', m==='layer');
+  $('m_layer').title = m==='layer' ? '返回做动画' : '修补：部件抠走后露出的空洞、悬空的地方，在这里补画、移动、拉伸、变形';
+  $('cutTools').hidden = m!=='cut'; $('cutOpts').hidden = m!=='cut'; $('layerTools').hidden = m!=='layer'; $('layerOpts').hidden = m!=='layer'; $('palPanel').hidden = m!=='layer' && m!=='frame';
+  $('frameTools').hidden = m!=='frame'; $('frameOpts').hidden = m!=='frame';
+  $('poseTools').hidden = m!=='pose'; $('poseOpts').hidden = m!=='pose';
+  const padMode = m==='frame' || m==='pose';
+  $('fpWrap').hidden = $('tl').hidden = !padMode; $('wrap').style.visibility = padMode ? 'hidden' : ''; $('tl').classList.toggle('pose', m==='pose');
+  $('m_pose').innerHTML = PXI.icon(m==='pose' ? 'undo' : 'pose', 'x2'); $('m_pose').classList.toggle('on', m==='pose');
+  $('m_pose').title = m==='pose' ? '返回做动画' : '摆姿 / 关键帧：在某一帧上拖动部件摆出姿势，帧和帧之间自动补间，头发、尾巴会跟着甩';
+  fpad.tool = m==='pose' ? 'custom' : ((document.querySelector('#frameTools .tool.on[data-ft]') || {dataset: {ft: 'pencil'}}).dataset.ft);
+  pDrag = null; pPending = null;
+  if(m==='pose' && !pPart()){ const i = parts.findIndex(posable); if(i >= 0) cur = i; }
+  $('m_frame').innerHTML = PXI.icon(m==='frame' ? 'undo' : 'image', 'x2'); $('m_frame').classList.toggle('on', m==='frame');
+  $('m_frame').title = m==='frame' ? '返回做动画' : '逐帧修改：在动画的某一帧上直接改像素，只影响这一帧（比如某一帧眼睛、头发不好看，就单独修它）';
+  lFloat = null; lDrag = null; fDrag = null;
+  if(m==='layer' && cur < 0) bodySel = true;
+  if(padMode){ pvPlay(false); if(!PV.sheet) status('预览还没生成好，稍等一下再改'); }
+  layerInfo(); renderParts(); resize(); modeHint(); fInfo();
+  if(padMode){ fpIndex = -1; fpLoad(true); requestAnimationFrame(()=>fpad.fit()); tlRender(); }
+  if(m==='pose'){ pInfo(); if(!PV.sheet) doPreview(); }
+}
+/* The options bar names the tool and says in one line what a click does; the long explanation is its tooltip. */
+const TOOL_INFO = {
+  wand:['wand','魔棒','点色块 = 选进当前部件 · 再点 / Alt+点 = 取消','魔棒：点一下色块，把相连的同色像素选进当前部件；再点一次已选的色块 = 取消。右键或 Alt+点也是取消。颜色深浅不同的几块，各点一下，或把“颜色宽容度”调大。'],
+  smart:['smartwand','智能魔棒','点一下 = 整块部件（带描边）· 再点 / Alt+点 = 取消 · Alt+滚轮 = 范围','智能魔棒：点一下，把整块部件选进当前部件：同一组深浅颜色（高光、亮面、暗面）连成的一片，加上贴着它的描边，和夹在里面的小高光。再点一次已选的地方 = 取消，右键或 Alt+点也是取消。选多了就把“选取范围”调小，选少了就调大（在图上按住 Alt 滚滚轮，或按 [ ]）。鼠标停在图上时，白框就是点下去会选中的范围。'],
+  addpx:['addpx','加像素','涂抹 = 加进当前部件 · 右键 = 减','加像素：在图上涂抹，把涂到的像素加进当前部件（右键 = 减）。'],
+  subpx:['subpx','减像素','涂抹 = 从当前部件去掉','减像素：在图上涂抹，把涂到的像素从当前部件里去掉。'],
+  pivot:['bone','骨骼','从挂着的地方拖到末端 · 弯的东西拖一条弯线','画箭头 / 骨骼曲线：按住从“挂着的地方”拖到“末端”；弯的东西（尾巴、长辫子）拖一条弯线，动作会沿着曲线传。画完自动回到魔棒。'],
+  bob:['breath','呼吸线','点一行 = 呼吸分界线','点图上的一行，作为呼吸起伏的分界线（这一行以上的会轻轻上下）。点完自动回到魔棒。'],
+  lid:['pencil','闭眼线','顺着一只眼睛拖一条弧线 · 每只眼睛一条 · 重画会替换','闭眼线：自动算出来的闭眼不顺眼时（斜着的眼睛、特殊画风），按住鼠标顺着每只眼睛拖一条弧线。闭眼那一帧眼皮就落在这条线上，半闭时落在一半的位置。画错了就重画一条，会替换掉同一只眼睛上的旧线。'],
+  frame:['image','逐帧','在这一帧上画 · , . 换帧 · 下面的时间轴：加帧、转手绘、停留时间','逐帧：在动画的某一帧上直接画，只影响这一帧。下面的时间轴是播放顺序：灰色的生成帧由物理自动算，琥珀色的手绘帧是固定的画；可以加帧、复制、删除、挪动、转成手绘，并给每一帧设停留时间。'],
+  pose:['pose','摆姿','拖部件 = 转动（R）/ 移动（V）· 拖骨骼上的方块 = 弯曲 · , . 换帧','摆姿 / 关键帧：在某一帧上拖动部件摆出姿势，这一帧就记下一个关键帧；拖骨骼上的蓝色方块 = 在那个关节弯曲（头发、尾巴这类软的部件）；关键帧之间自动补间（平滑、匀速或定格）。物理部件（头发、尾巴、裙摆）会跟着摆出来的动作慢半拍、甩过头再回来，强弱用“跟随”调。分段的部件（属性里设了“上一段”的）会跟着上一段的姿势一起动。'],
+  layer:['fill','修补','给部件补画、移动、拉伸 · 在右侧选图层','修补图层：给部件补画、移动、拉伸。在右侧列表里选要改的图层（「身体」是抠走部件后剩下的底图）。'],
+};
+function modeHint(){
+  const t = TOOL_INFO[mode==='layer' ? 'layer' : mode==='frame' ? 'frame' : mode==='pose' ? 'pose' : tool] || ['help','','',''];
+  $('toolName').innerHTML = t[1] ? PXI.icon(t[0]) + esc(t[1]) : '';
+  $('modeHint').textContent = t[2]; $('modeHint').title = t[3];
+}
+$('m_layer').onclick = ()=>setMode(mode==='layer' ? 'cut' : 'layer');
+$('l_body').onclick = ()=>{ bodySel = true; lFloat = null; layerInfo(); draw(); };
+$('l_fill').onclick = fillHoles;
+$('l_undo').onclick = ()=>lStep(lUndo, lRedo); $('l_redo').onclick = ()=>lStep(lRedo, lUndo);
+$('l_reset').onclick = async()=>{
+  const tb = targetIsBody(); if(tb ? !bodyOv : !hasPx(parts[cur])){ status('这个图层没有手改过'); return; }
+  if(!await ask(tb ? '把「身体」图层还原成自动的样子（丢掉补画的内容）？' : `把“${parts[cur].name}”还原成刚抠出来的样子？`)) return;
+  lFloat = null; lSnap(); if(tb) bodyOv = null; else parts[cur].px = null; renderParts(); layerInfo(); draw(); autoPreview();
+};
+$('lview').onchange = draw;
+function movePart(i, d){ const j = i+d; if(j < 0 || j >= parts.length) return;
+  [parts[i], parts[j]] = [parts[j], parts[i]]; cur = j; renderParts(); draw(); autoPreview(); }
+
+/* ---------- parts panel ---------- */
+/* What the user settled on by hand: a big mass of hair moves less and stiffer than bangs (n >= 330 px: amp x0.8, soft -0.15);
+   rigid parts swing a few degrees and the two sides in opposite directions (pivotX < centre -> negative). */
+function tuneMotion(m, n, pivotX){
+  if(m.type==='phys' && !m.rigid){ const big = Math.min(1, Math.max(0, (n-220)/110));
+    m.amp = +(m.amp*(1-0.2*big)).toFixed(2); m.soft = +Math.max(0, m.soft-0.15*big).toFixed(2); }
+  else if(m.type==='swing' && pivotX !== null && pivotX < img.width/2) m.amp = -m.amp;
+}
+function applyPreset(p,key){
+  const pr = PRESETS[key]; if(!pr) return; p.preset = key; p.layer = pr.layer;
+  const {label, keywords, hint, segments, layer, tile, eye, ...mo} = pr;
+  const dep0 = p.motion && p.motion.depth;                    // choosing another motion keeps the depth setting
+  p.motion = {...mo}; if(dep0 && mo.type==='phys' && !mo.rigid) p.motion.depth = dep0;
+  if(pr.type==='twinkle'){ const same = parts.filter(q=>q!==p && q.motion.type==='twinkle').length; p.motion.phase = +((same*0.37)%1).toFixed(2); }
+  if(pr.type==='wave'){                       // two parts of the same kind should not move in lockstep
+    const same = parts.filter(q=>q!==p && q.motion.type==='wave').length;
+    p.motion.phase = +(((pr.phase||0) - 0.55*same)).toFixed(2);
+  }
+  
+  if(pr.type==='swing' && !p.pivot[0] && !p.pivot[1] && p.mask.length){ autoArrow(p, 'largest'); if(p.root) p.pivot = p.root.slice(); }   // rigid part: start with the pivot where it joins the body
+  tuneMotion(p.motion, pixelsOf(p).length, (p.pivot[0] || p.pivot[1]) ? p.pivot[0] : null);
+}
+function presetFromName(name){
+  const n = name.toLowerCase();
+  for(const [k,v] of Object.entries(PRESETS)) if((v.keywords||[]).some(w=>n.includes(w.toLowerCase()))) return k;
+  return '';
+}
+function splitChain(i,n){
+  const p = parts[i]; if(!p.mask.length||n<2) return;
+  const [px,py] = p.pivot, d = ([x,y])=>Math.hypot(x-px,y-py);
+  const sorted = [...p.mask].sort((a,b)=>d(a)-d(b)), size = Math.ceil(sorted.length/n), segs=[];
+  for(let k=0;k<n;k++) segs.push(sorted.slice(k*size,(k+1)*size));
+  const m = p.motion, out = [];
+  segs.forEach((mask,k)=>{
+    if(!mask.length) return;
+    let pivot = p.pivot;
+    if(k>0){ const prev = segs[k-1], tail = prev.slice(Math.floor(prev.length*0.85));
+      pivot = [Math.round(tail.reduce((s,q)=>s+q[0],0)/tail.length), Math.round(tail.reduce((s,q)=>s+q[1],0)/tail.length)]; }
+    out.push({...newPart(p.name+'-'+(k+1)), color:p.color, mask, pivot, layer:p.layer, preset:p.preset,
+      parent: k===0 ? (p.parent||null) : p.name+'-'+k, reach:p.reach,
+      motion:{type:'swing', amp:+(m.amp*Math.pow(m.gain||1,k)).toFixed(2), freq:m.freq||1, phase:+((m.phase||0)+(m.lag||0)*k).toFixed(2), lag:m.lag||0, gain:m.gain||1}});
+  });
+  parts.splice(i,1,...out); cur = i; renderParts(); draw(); status('已把“'+p.name+'”切成 '+out.length+' 段链，后面的段会延迟摆动');
+}
+/* One tile per algorithm. What a part is (hair, skirt, tail ...) is only a set of numbers of the same spring: sliders. */
+const ALGO_ORDER = ['follow','rigid','pulse','float','twinkle','none'], EYE_ORDER = ['blink','none'], HEAD_ORDER = ['head','none'];
+const ALGO_PRESET = {follow:'hair_long', rigid:'wave', pulse:'ear_twitch', float:'float', twinkle:'twinkle', blink:'blink', head:'head', none:'none'};
+const isEye = p => p.motion.type === 'blink' || /眼|eye/i.test(p.name);
+const isHead = p => p.motion.type === 'head' || /头部|脑袋|head/i.test(p.name);
+const hasHead = () => parts.some(q=>q.motion.type==='head' && q.mask.length);
+function algoOf(p){ const m = p.motion;
+  if(m.type==='blink') return 'blink'; if(m.type==='head') return 'head'; if(m.type==='twinkle') return 'twinkle'; if(m.type==='none') return 'none'; if(m.type==='wave') return 'float';
+  if(m.type==='swing') return m.shape==='pulse' ? 'pulse' : 'rigid'; return m.rigid ? 'rigid' : 'follow'; }
+const tileEntries = p => (isEye(p) ? EYE_ORDER : isHead(p) ? HEAD_ORDER : ALGO_ORDER).filter(k=>ALGOS[k]).map(k=>[k, ALGOS[k]]);
+const tileCache = new Map();                                      // part -> {sig, tiles:{key: gif data url}, id}
+let tileTimer = 0, tileSeq = 0, tileId = 0, motionSig = '';
+function pxHash(p){ let h = 0; if(hasPx(p)) for(let i=0;i<p.px.length;i++) h = (h*31 + p.px[i] + 2) | 0; return h; }
+function tileSig(p){
+  const h = pxHash(p);
+  const m = p.mask; return [p.name, JSON.stringify(p.motion), JSON.stringify(p.lids||''), p.root, p.tip, m.length, breathPart.mask.length, p.path ? p.path.length : 0, p.breath, p.head, m.length ? m[0].join() + m[m.length-1].join() : '', h, p.layer, styleKey, $('wind').value, $('gust').value, JSON.stringify(windSrc), $('sway').value, $('bobOn').checked, $('bobRow').value, $('bobAmp').value, $('fps').value].join('|');
+}
+function tilesDirty(){ clearTimeout(tileTimer); tileTimer = setTimeout(()=>{ requestTiles(); requestStyleTiles(); }, 450); }
+/* ---- whole-character styles ---- */
+let styleTiles = null, styleSig = '', styleSeq = 0;
+function styleSigNow(){
+  return JSON.stringify([spritePath, parts.map(p=>[p.name, p.mask.length, p.motion, p.layer, p.root, p.tip, p.path, p.breath, p.head, pxHash(p)]), breathPart.mask.length, windSrc, $('bobOn').checked, $('bobRow').value]);
+}
+async function requestStyleTiles(){
+  if(!spritePath || !Object.keys(STYLES).length) return;
+  if($('styleCard').classList.contains('collapsed')) return;         // three full animations: only render them when the panel is open
+  const sig = styleSigNow(); if(sig === styleSig && styleTiles) return;
+  const seq = ++styleSeq;
+  try{
+    const j = await api('/api/styles', {spec:spec()});
+    if(seq !== styleSeq) return;
+    styleTiles = j.tiles; styleSig = sig; renderStyleTiles();
+  }catch(err){ status('整体风格预览出错：'+err.message); }
+}
+function renderStyleTiles(){
+  $('styleTiles').innerHTML = Object.entries(STYLES).map(([k,v])=>{
+    const g = styleTiles && styleTiles[k];
+    return `<div class="tile${k===styleKey?' on':''}" data-k="${k}" title="${esc(v.hint)}"><div class="timg">${g ? `<img src="${g}" alt="">` : '生成中…'}</div><div>${v.label}</div></div>`;
+  }).join('');
+  $('styleHint').textContent = styleKey ? STYLES[styleKey].hint : '当前是自定义设置（改过帧数 / 帧率 / 晃动感）。点一个风格可重新套用。';
+}
+function applyStyle(key){
+  const st = STYLES[key]; if(!st) return;
+  styleKey = key;
+  $('frames').value = st.frames; $('fps').value = st.fps; $('sway').value = st.sway; $('swayv').textContent = st.sway; $('wind').value = st.wind || 0; $('windv').textContent = st.wind || 0; $('bobAmp').value = st.bob_amp;
+  renderStyleTiles(); tilesDirty(); autoPreview();
+}
+function clearStyle(){ if(styleKey){ styleKey = ''; renderStyleTiles(); } }
+$('styleTiles').addEventListener('click', e=>{ const t = e.target.closest('.tile'); if(t) applyStyle(t.dataset.k); });
+function variantFor(p, algo){
+  const same = algoOf(p) === algo, pr = PRESETS[ALGO_PRESET[algo]], {label, keywords, hint, segments, layer, tile, eye, ...mo} = pr;
+  const v = {key:algo, layer: same ? p.layer : layer, pivot:p.pivot.slice(), root:p.root, tip:p.tip, motion: same ? JSON.parse(JSON.stringify(p.motion)) : {...mo}};
+  if(v.motion.type==='phys' || v.motion.type==='swing'){
+    const t = {mask:p.mask, px:p.px, _pxMask:p._pxMask, root:null, tip:null}; autoArrow(t, (v.motion.rigid || v.motion.type==='swing') ? 'largest' : undefined);      // the guess the real part would get
+    if(!(same && !p.arrowAuto && p.root && p.tip)){ v.root = t.root; v.tip = t.tip; }
+    if(v.motion.type==='swing') v.pivot = (p.pivot[0]||p.pivot[1]) ? p.pivot.slice() : (t.root ? t.root.slice() : [0,0]);
+  }
+  if(same && v.motion.type==='phys' && !p.arrowAuto && p.path) v.path = p.path;                                  // the user's bone
+  if(!same) tuneMotion(v.motion, pixelsOf(p).length, (v.pivot[0] || v.pivot[1]) ? v.pivot[0] : null);
+  return v;
+}
+async function requestTiles(){
+  const p = parts[cur]; if(!p || !spritePath) return;
+  if(!pixelsOf(p).length){ renderMotion(); return; }
+  const sig = tileSig(p), c = tileCache.get(p); if(c && c.sig === sig) return;
+  const seq = ++tileSeq;
+  try{
+    const variants = tileEntries(p).map(([k])=>variantFor(p,k));
+    const j = await api('/api/tiles', {spec:spec(), part:p.name, variants});
+    if(seq !== tileSeq) return;
+    tileCache.set(p, {sig, tiles:j.tiles, id:++tileId}); renderMotion();
+  }catch(err){ status('预览图块出错：'+err.message); }
+}
+function selectPart(i){
+  if(cur !== i || bodySel) lFloat = null; cur = i; bodySel = false; editBreath = false;
+  document.querySelectorAll('#parts .part').forEach(el=>{ const on = el.dataset.i === String(i); el.classList.toggle('sel', on); const c = el.querySelector('.chip'); if(c) c.classList.toggle('acc', on); });
+  layerInfo(); renderMotion(); draw(); tilesDirty();
+}
+function chooseAlgo(p, algo){ if(algoOf(p) === algo) return; applyPreset(p, ALGO_PRESET[algo]); advSig = ctlSig = ''; renderParts(); draw(); autoPreview(); }
+/* A small picture of a part's own pixels (integer scale, fits 28x28), cached until the part changes. */
+const thumbCache = new WeakMap();
+function partThumb(p){
+  const pts = pixelsOf(p), key = pts.length + '|' + (pts[0] || '') + '|' + (pts[pts.length-1] || '') + '|' + pxHash(p);
+  const c0 = thumbCache.get(p); if(c0 && c0.key === key) return c0.cv;
+  const cvs = document.createElement('canvas');
+  if(!pts.length || typeof alphaData === 'undefined' || !alphaData){ cvs.width = cvs.height = 1; return cvs; }
+  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1; pts.forEach(([x,y])=>{ x0 = Math.min(x0,x); y0 = Math.min(y0,y); x1 = Math.max(x1,x); y1 = Math.max(y1,y); });
+  const w = x1-x0+1, h = y1-y0+1, s = Math.max(1, Math.floor(28 / Math.max(w, h)));
+  cvs.width = w; cvs.height = h; const x = cvs.getContext('2d'), id = x.createImageData(w, h), W = img.width, own = hasPx(p);
+  pts.forEach(([px_,py_])=>{ const i = py_*W+px_, v = own ? p.px[i] : spriteRGB(i); if(v < 0) return; const o = ((py_-y0)*w + px_-x0)*4;
+    id.data[o] = v>>16 & 255; id.data[o+1] = v>>8 & 255; id.data[o+2] = v & 255; id.data[o+3] = 255; });
+  x.putImageData(id, 0, 0);
+  const sc = Math.min(28 / w, 28 / h); cvs.style.width = Math.round(w * (s > 1 ? s : sc)) + 'px'; cvs.style.height = Math.round(h * (s > 1 ? s : sc)) + 'px';
+  thumbCache.set(p, {key, cv:cvs}); return cvs;
+}
+function renderParts(){
+  refreshArrows();
+  const box = $('parts'); box.innerHTML = '';
+  $('partCount').textContent = parts.length || '';
+  if(mode==='layer'){
+    const b = document.createElement('div'); b.className = 'part pin'+(bodySel ? ' sel' : ''); b.dataset.i = 'body';
+    b.innerHTML = `<span class="sw" style="background:#5b6170"></span><span class="th">${PXI.icon('body')}</span>
+      <span class="meta"><span class="name">身体（底图）</span><small>抠走部件后剩下的</small></span>`;
+    b.addEventListener('click',()=>{ bodySel = true; lFloat = null; layerInfo(); renderParts(); draw(); });
+    box.appendChild(b);
+  }
+  if(mode!=='layer'){
+    const br = document.createElement('div'); br.className = 'part pin'+(editBreath ? ' sel' : ''); br.dataset.i = 'breath';
+    br.innerHTML = `<span class="sw" style="background:#7dd3fc"></span><span class="th">${PXI.icon('breath')}</span>
+      <span class="meta"><span class="name">呼吸主体</span><small>${breathPart.mask.length ? '身体随呼吸起伏' : '未圈：按分界线起伏'}</small></span>
+      <small class="num">${breathPart.mask.length ? breathPart.mask.length + ' px' : ''}</small>`;
+    br.addEventListener('click',()=>{ editBreath = true; document.querySelectorAll('#parts .part').forEach(el=>el.classList.toggle('sel', el===br)); renderMotion(); draw(); });
+    box.appendChild(br);
+  }
+  if(!parts.length && mode!=='layer') box.insertAdjacentHTML('beforeend', '<div class="hint" style="padding:6px 12px">会动的东西各建一个部件：点「新建」选类型，再用左边的魔棒 / 加像素在图上圈出来。</div>');
+  parts.forEach((p,i)=>{
+    const d = document.createElement('div'); d.className = 'part'+(i===cur && !editBreath && !(mode==='layer' && bodySel) ? ' sel' : ''); d.dataset.i = i;
+    const algo = (ALGOS[algoOf(p)] || {}).tile || '', n = pixelsOf(p).length;
+    d.innerHTML = `<span class="sw" style="background:${p.color}"></span><span class="th"></span>
+      <span class="meta"><input data-k="name" value="${esc(p.name)}" title="点这里改名字"><small>${n ? n + ' px' : '还没圈像素'}${hasPx(p)?' · 已修补':''}</small></span>
+      ${algo ? `<span class="chip${i===cur && !editBreath ? ' acc' : ''}">${esc(algo)}</span>` : ''}
+      <button data-k="del" title="删除这个部件">${PXI.icon('trash')}</button>`;
+    d.querySelector('.th').appendChild(partThumb(p));
+    d.addEventListener('click',e=>{ if(e.target.closest('button,input')) return; selectPart(i); if(mode==='layer') renderParts(); });
+    const nm = d.querySelector('[data-k=name]');
+    nm.addEventListener('focus',()=>{ if(cur !== i || bodySel){ selectPart(i); } });
+    nm.addEventListener('change',()=>{
+      const old = p.name; p.name = nm.value; parts.forEach(q=>{ if(q.parent===old) q.parent = p.name; });
+      const pk = presetFromName(p.name); if(pk && !p.preset){ applyPreset(p, pk); }
+      renderMotion(); draw(); autoPreview(); tilesDirty(); });
+    d.querySelector('[data-k=del]').addEventListener('click',()=>{ const nmx = p.name; PXI.sfx('del'); parts.splice(i,1); parts.forEach(q=>{ if(q.parent===nmx) q.parent = null; });
+      cur = Math.min(cur, parts.length-1); renderParts(); draw(); autoPreview(); tilesDirty(); });
+    box.appendChild(d);
+  });
+  renderMotion();
+}
+/* The numbers behind the algorithms. Each field: slider label, end labels, range, how to read / write it in part.motion. */
+const FIELDS = {
+  soft:  {label:'软硬', lo:'偏硬', hi:'偏软', min:0, max:1, step:0.05, get:m=>m.soft ?? 0.5, set:(m,v)=>{ m.soft = v; }, tip:'越软：末端甩得越远、越慢、越容易甩过头'},
+  amp:   {label:'幅度', lo:'小', hi:'大', min:0, max:2.5, step:0.05, get:m=>m.amp ?? 1, set:(m,v)=>{ m.amp = v; }, tip:'整体动得有多大'},
+  damp:  {label:'余震', lo:'很快停', hi:'晃很久', min:0, max:1, step:0.05, get:m=>m.damp == null ? 0 : Math.max(0, Math.min(1, (0.55-m.damp)/0.45)),
+          set:(m,v)=>{ if(v <= 0.01) delete m.damp; else m.damp = +(0.55-0.45*v).toFixed(2); }, tip:'被带动之后晃几下才停。呆毛、铃铛、挂饰往右拉'},
+  spread:{label:'波纹', lo:'一起动', hi:'依次起伏', min:0, max:0.5, step:0.05, get:m=>m.spread ?? 0, set:(m,v)=>{ m.spread = v; }, tip:'沿部件宽度依次起伏，像裙摆下摆的波浪'},
+  depth: {label:'立体感', lo:'平面', hi:'前后', min:0, max:1, step:0.1, get:m=>m.depth || 0, set:(m,v)=>{ if(v > 0) m.depth = v; else delete m.depth; },
+          tip:'朝观众甩近时变大、略往下，甩远时变小，并在身体前后穿插（假透视）。靠“晃动感”驱动，晃动感为 0 时没有效果'},
+  maxdeg:{label:'最大角度', lo:'小', hi:'大', min:2, max:25, step:1, unit:'°', get:m=>m.max_deg ?? 10, set:(m,v)=>{ m.max_deg = v; }, tip:'转动角度的上限'},
+  swamp: {label:'幅度', lo:'小', hi:'大', min:1, max:25, step:0.5, unit:'°', get:m=>Math.abs(m.amp ?? 7), set:(m,v)=>{ m.amp = (m.amp < 0 ? -1 : 1) * v; }, tip:'抖动 / 摆动的角度'},
+  phase: {label:'错开时间', lo:'同步', hi:'错开', min:0, max:1, step:0.05, get:m=>(((m.phase ?? 0) % 1) + 1) % 1, set:(m,v)=>{ m.phase = v; }, tip:'两个同类部件（左右耳）不想同时动，就把其中一个错开'},
+  rate:  {label:'闪几次', lo:'少', hi:'多', min:1, max:4, step:1, get:m=>m.rate ?? 2, set:(m,v)=>{ m.rate = v; }, tip:'一个循环里闪几次'},
+  flamp: {label:'左右摆', lo:'无', hi:'大', min:0, max:4, step:0.5, unit:'px', get:m=>m.amp ?? 0, set:(m,v)=>{ m.amp = v; }},
+  fllift:{label:'上下浮', lo:'无', hi:'大', min:0, max:4, step:0.5, unit:'px', get:m=>m.lift ?? 1.4, set:(m,v)=>{ m.lift = v; }},
+  hlag:  {label:'慢半拍', lo:'同步', hi:'更慢', min:0, max:3, step:1, unit:' 帧', get:m=>m.lag ?? 1, set:(m,v)=>{ m.lag = v; }, tip:'身体呼吸起伏之后，头晚几帧才跟上。1 帧最自然'},
+  hnod:  {label:'点头', lo:'无', hi:'大', min:0, max:2, step:1, unit:'px', get:m=>m.nod ?? 0, set:(m,v)=>{ m.nod = v; }, tip:'呼气时头比身体多往下沉几个像素，像轻轻点头'},
+  hsway: {label:'左右晃', lo:'无', hi:'大', min:0, max:2, step:1, unit:'px', get:m=>m.sway ?? 0, set:(m,v)=>{ m.sway = v; }, tip:'一个循环里头往左、往右各挪一下'},
+};
+const CTL = {follow:['soft','amp','damp','spread','depth'], rigid:['soft','amp','maxdeg'], swing:['swamp','phase'], float:['flamp','fllift','phase'], twinkle:['rate','phase'], blink:[], head:['hlag','hnod','hsway','phase'], none:[]};
+const fmtv = v => +(+v).toFixed(2);
+const dirText = m => (m.rigid ? m.dir === -1 : (m.amp ?? 0) < 0) ? '反向' : '正向';
+let ctlSig = '', advSig = '';
+function buildCtl(p, algo){
+  const m = p.motion, key = m.type==='swing' ? 'swing' : algo, ctl = $('ctl'), sig = [cur, algo, key, m.type, (p.lids || []).length].join('|');
+  if(sig === ctlSig) return;                                          // never rebuild a slider the user may be dragging
+  ctlSig = sig;
+  let h = '';
+  (CTL[key] || []).forEach(k=>{ const f = FIELDS[k], v = f.get(m);
+    h += `<div class="crow" title="${esc(f.tip||'')}"><span class="cl">${f.label}</span><small>${f.lo||''}</small><input type="range" data-f="${k}" min="${f.min}" max="${f.max}" step="${f.step}" value="${v}"><small>${f.hi||''}</small><span class="cv mut">${fmtv(v)}${f.unit||''}</span></div>`; });
+  if(key==='rigid' || key==='swing') h += `<div class="crow" title="手臂转的方向不对，点一下反过来"><span class="cl">转动方向</span><button data-act="dir" class="sm">⇄ 反转</button><small class="dirv" style="width:auto">当前：${dirText(m)}</small></div>`;
+  if(key==='swing') h += `<div class="crow"><span class="cl">节奏</span><select data-c="freq"><option value="1">一个循环 1 次</option><option value="2">一个循环 2 次</option></select><label><input type="checkbox" data-c="pulse"> 偶尔一抖</label></div>`;
+  if(key==='float') h += `<div class="crow"><span class="cl">速度</span><select data-c="freq"><option value="1">1×</option><option value="2">2×</option></select></div>`;
+  if(key==='blink') h += `<div class="crow"><span class="cl">样式</span><select data-c="style"><option value="normal">普通眨眼</option><option value="slow">慢眨</option><option value="double">连眨两下</option><option value="sleepy">困倦（半睁）</option></select></div>`
+    + `<div class="crow" title="眼珠往旁边挪一个像素，空出来的地方补成眼白。眼睛里要有眼白（浅色像素）才看得出来"><span class="cl">眼神</span><select data-c="look"><option value="none">一直看前面</option><option value="both">左右瞟一眼</option><option value="left">往左看一会</option><option value="right">往右看一会</option></select></div>`
+    + `<div class="crow" title="自动算出来的闭眼不顺眼时（斜着的眼睛、特殊画风），自己顺着每只眼睛画一条弧线：闭眼时眼皮就落在这条线上，半闭时落在一半的位置"><span class="cl">闭眼线</span><button data-act="lid" class="sm">${PXI.icon('pencil')}手画</button><button data-act="lidclear" class="sm"${(p.lids && p.lids.length) ? '' : ' disabled'}>清除</button><small style="width:auto">${(p.lids && p.lids.length) ? '已画 ' + p.lids.length + ' 条' : '自动'}</small></div>`;
+  ctl.innerHTML = h;
+  ctl.querySelectorAll('[data-c=look]').forEach(e=>e.value = m.look || 'none');
+  ctl.querySelectorAll('[data-c=freq]').forEach(e=>e.value = String(m.freq || 1));
+  ctl.querySelectorAll('[data-c=pulse]').forEach(e=>e.checked = m.shape === 'pulse');
+  ctl.querySelectorAll('[data-c=style]').forEach(e=>e.value = m.style || 'normal');
+}
+$('ctl').addEventListener('input', e=>{ const el = e.target; if(!el.dataset.f || cur < 0) return;
+  const f = FIELDS[el.dataset.f], m = parts[cur].motion; f.set(m, +el.value); el.parentElement.querySelector('.cv').textContent = fmtv(f.get(m)) + (f.unit || ''); draw(); autoPreview(); });
+$('ctl').addEventListener('change', e=>{ const el = e.target, c = el.dataset.c; if(!c || cur < 0) return; const m = parts[cur].motion;
+  if(c==='freq') m.freq = +el.value; else if(c==='pulse') m.shape = el.checked ? 'pulse' : 'sin';
+  else if(c==='style'){ if(el.value === 'normal') delete m.style; else m.style = el.value; }
+  else if(c==='look'){ if(el.value === 'none') delete m.look; else m.look = el.value; }
+  draw(); autoPreview(); });
+$('ctl').addEventListener('click', e=>{ const b = e.target.closest('[data-act=dir]'); if(!b || cur < 0) return; const m = parts[cur].motion;
+  if(m.rigid) m.dir = m.dir === -1 ? 1 : -1; else m.amp = -(m.amp ?? 0);
+  b.parentElement.querySelector('.dirv').textContent = '当前：' + dirText(m); draw(); autoPreview(); });
+
+function buildAdv(p, algo){
+  const m = p.motion, ph = m.type==='phys', rg = !!m.rigid, sw = m.type==='swing';
+  const hh = hasHead() && !['head','blink','twinkle'].includes(m.type);
+  const sig = [cur, algo, p.arrowAuto, p.path ? p.path.length : 0, p.layer, p.breath, p.parent, hh, p.head].join('|');
+  if(sig === advSig) return; advSig = sig;
+  if(m.type==='head'){
+    $('adv').innerHTML = '<div class="hint">把整个头（脸、头发、耳朵）涂进这个部件。刘海、马尾、耳朵这些部件可以照常单独建：它们的根部在头上，就会自动跟着头走（在它们的「高级」里可以改）。</div>';
+    return;
+  }
+  const par = ['<option value="">无（挂在身体上）</option>'].concat(parts.filter((q,j)=>j!==cur && q.motion.type==='swing').map(q=>`<option value="${esc(q.name)}">${esc(q.name)}</option>`)).join('');
+  const nseg = (PRESETS[p.preset]||{}).segments > 1 ? PRESETS[p.preset].segments : 3;
+  const adv = $('adv');
+  adv.innerHTML = `<div class="row">叠放 <select data-k="layer"><option value="front">在身体前面</option><option value="back">在身体后面</option></select>
+      <button data-k="up" title="往下层挪（列表越靠下，越盖在上面）">▲</button><button data-k="down" title="往上层挪（列表越靠下，越盖在上面）">▼</button></div>
+    <div class="row" ${ph?'':'hidden'}><small>${rg ? '固定轴 = 箭头起点，图上的圆圈标记，可以直接拖动。' : '箭头：从“挂着的地方”指向“末端”。'}${p.arrowAuto?'现在是自动猜的（虚线）':'现在是手动设的'}</small>
+      <button data-k="redraw">在图上${rg ? '重设固定轴' : '重画箭头 / 曲线'}</button><button data-k="autoarrow" ${p.arrowAuto?'hidden':''}>改回自动</button></div>
+    <div class="row" ${ph && !rg ?'':'hidden'}><small>${p.path && !p.arrowAuto ? '骨骼曲线：' + p.path.length + ' 个关节，动作沿曲线传' : '拖的时候画一条弯线 = 骨骼曲线（尾巴、长辫子）'}</small></div>
+    <div class="row">跟随呼吸 <select data-k="breath"><option value="">自动（根部在呼吸主体上就跟）</option><option value="yes">跟随</option><option value="no">不跟随</option></select></div>
+    <div class="row" ${hh?'':'hidden'}>跟随头部 <select data-k="head"><option value="">自动（根部在头上就跟）</option><option value="yes">跟随</option><option value="no">不跟随</option></select></div>
+    <div class="row" ${sw?'':'hidden'}><small>转轴 (${p.pivot[0]},${p.pivot[1]})：图上的圆圈，可以拖动</small><button data-k="redraw">在图上点转轴</button>
+      上一段 <select data-k="parent" style="max-width:120px">${par}</select>
+      <button data-k="split">切成</button><input type="number" data-k="nseg" value="${nseg}" min="2" max="6" style="width:42px">段</div>`;
+  adv.querySelector('[data-k=layer]').value = p.layer;
+  adv.querySelector('[data-k=breath]').value = p.breath === undefined || p.breath === null ? '' : (p.breath ? 'yes' : 'no');
+  adv.querySelector('[data-k=head]').value = p.head === undefined || p.head === null ? '' : (p.head ? 'yes' : 'no');
+  const pr = adv.querySelector('[data-k=parent]'); if(pr) pr.value = p.parent || '';
+  adv.querySelector('[data-k=up]').addEventListener('click',()=>movePart(cur,-1));
+  adv.querySelector('[data-k=down]').addEventListener('click',()=>movePart(cur,1));
+  adv.querySelectorAll('[data-k=redraw]').forEach(b=>b.addEventListener('click',()=>{ setTool('pivot'); status(rg ? '在图上点一下 = 设固定轴（也可以直接拖图上的圆圈）' : '在图上按住从“挂着的地方”拖到“末端”'); }));
+  adv.querySelector('[data-k=autoarrow]').addEventListener('click',()=>{ p.arrowAuto = true; p.path = null; advSig = ''; renderParts(); draw(); autoPreview(); });
+  adv.querySelector('[data-k=split]').addEventListener('click',()=>splitChain(cur, +adv.querySelector('[data-k=nseg]').value));
+  adv.querySelectorAll('[data-k=layer],[data-k=parent],[data-k=breath],[data-k=head]').forEach(el=>el.addEventListener('change',()=>{
+    const k = el.dataset.k;
+    if(k==='layer') p.layer = el.value; else if(k==='parent') p.parent = el.value || null;
+    else if(k==='head') p.head = el.value === '' ? undefined : el.value === 'yes';
+    else p.breath = el.value === '' ? undefined : el.value === 'yes';
+    draw(); autoPreview(); }));
+}
+function renderMotion(){
+  const tiles = $('tiles');
+  if(editBreath){
+    motionSig = 'breath'; ctlSig = advSig = ''; $('curName').textContent = '呼吸主体'; $('ctl').innerHTML = ''; $('adv').innerHTML = '';
+    tiles.innerHTML = `<div style="grid-column:1/-1" class="hint">被圈住的像素（身体、头）会随呼吸整体上下；<b>没圈的（尾巴、武器……）不动，也不会被拉伸</b>。用魔棒 / 加减像素在图上圈。<br>
+      <button id="br_auto">自动圈出（分界线以上，去掉已有部件）</button> <button id="br_clear">清空（改回按分界线）</button></div>`;
+    $('tileHint').textContent = breathPart.mask.length ? `已圈 ${breathPart.mask.length} 个像素（图上淡蓝色）。不满意就用减像素去掉武器等，或用魔棒点一下再取消。` : '还没有圈：现在是旧办法，分界线以上整体上移，跨过分界线的东西会被拉伸。';
+    $('br_auto').onclick = ()=>{ cutSnap(breathPart);
+      const W = img.width, own = new Set(); parts.forEach(q=>q.mask.forEach(([x,y])=>own.add(y*W+x))); const m = [];
+      for(let y=0;y<Math.min(img.height, +$('bobRow').value);y++) for(let x=0;x<W;x++) if(opaque([x,y]) && !own.has(y*W+x)) m.push([x,y]);
+      breathPart.mask = m; renderParts(); draw(); autoPreview(); status(`已圈出 ${m.length} 个像素：再用「减像素」去掉不该呼吸的（比如武器）`); };
+    $('br_clear').onclick = ()=>{ cutSnap(breathPart); breathPart.mask = []; renderParts(); draw(); autoPreview(); status('已清空，改回按分界线'); };
+    return;
+  }
+  const p = parts[cur];
+  $('curName').textContent = p ? p.name : '';
+  if(!p){ tiles.innerHTML = '<div class="hint" style="grid-column:1/-1">先在右上建一个部件，并在图上把它选出来。</div>'; motionSig = ctlSig = advSig = ''; $('ctl').innerHTML = ''; $('adv').innerHTML = ''; $('tileHint').textContent = ''; return; }
+  const algo = algoOf(p), c = tileCache.get(p), has = pixelsOf(p).length > 0;
+  const sig = [cur, algo, c ? c.id : (has ? 'w' : 'n')].join('|');
+  if(sig !== motionSig){
+    motionSig = sig;
+    tiles.innerHTML = tileEntries(p).map(([k,v])=>{
+      const g = c && c.tiles[k];
+      return `<div class="tile${k===algo?' on':''}" data-k="${k}" title="${esc(v.hint||'')}"><div class="timg${g || !has ? '' : ' wait'}">${g ? `<img src="${g}" alt="">` : (has ? '生成中…' : '先选出部件')}</div><div>${v.tile}</div></div>`;
+    }).join('');
+  }
+  $('tileHint').textContent = (ALGOS[algo] || {}).hint || '';
+  buildCtl(p, algo); buildAdv(p, algo);
+}
+$('tiles').addEventListener('click',e=>{ const t = e.target.closest('.tile'); if(!t || cur < 0) return; chooseAlgo(parts[cur], t.dataset.k); });
+function encPx(a, skip){ const W = img.width, o = []; for(let i=0;i<a.length;i++) if(a[i] !== skip) o.push([i%W, (i/W)|0, a[i]]); return o; }
+function spec(){
+  refreshArrows();
+  return {sprite:spritePath, frames:+$('frames').value, fps:+$('fps').value, sway:+$('sway').value, room: roomV() || undefined,
+    style: styleKey ? {key:styleKey, amp:STYLES[styleKey].amp, soft:STYLES[styleKey].soft} : undefined,
+    blink_period: styleKey ? STYLES[styleKey].blink : undefined,
+    wind: +$('wind').value || undefined,
+    wind_gust: +$('wind').value ? +$('gust').value : undefined,
+    wind_src: windSrc ? windSrc : undefined,
+    bob:{on:$('bobOn').checked, below_row:+$('bobRow').value, amp:+$('bobAmp').value, phase:-0.4, mask: breathPart.mask.length ? breathPart.mask : undefined},
+    body_ov: bodyOv ? encPx(bodyOv, -2) : undefined,
+    parts: parts.filter(p=>p.mask.length || hasPx(p)).map(p=>({name:p.name, mask:p.mask, pivot:p.pivot, layer:p.layer, motion:p.motion, parent:p.parent||null, preset:p.preset||'',
+      root:p.root, tip:p.tip, path:(p.path && !p.arrowAuto) ? p.path : undefined, breath:p.breath, head:p.head, arrowAuto:!!p.arrowAuto, px: hasPx(p) ? encPx(p.px, -1) : undefined,
+      lids: (p.motion.type === 'blink' && p.lids && p.lids.length) ? p.lids : undefined,
+      keys: p.keys && p.keys.length ? p.keys : undefined, follow: p.follow != null && p.follow !== 1 ? p.follow : undefined, segs: p.segs && p.segs !== 3 ? p.segs : undefined})),
+    timeline: timeline || undefined,
+    frame_edits: encFrames()};
+}
+
+/* ---------- buttons ---------- */
+const TOOLS = {t_wand:'wand', t_smart:'smart', t_addpx:'addpx', t_subpx:'subpx', t_pivot:'pivot', t_bob:'bob'};
+/* which wand the tools fall back to after an arrow, a breath line or a new part: the last one picked (remembered) */
+let lastWand = 'wand'; try{ if(localStorage.getItem('pm_wand') === 'smart') lastWand = 'smart'; }catch(e){}
+function setTool(t){ tool = t; if((t === 'wand' || t === 'smart') && t !== lastWand){ lastWand = t; try{ localStorage.setItem('pm_wand', t); }catch(e){} } Object.entries(TOOLS).forEach(([id,v])=>$(id).classList.toggle('on',v===t || (t==='lid' && v==='pivot')));
+  $('tolLab').style.display = t === 'smart' ? 'none' : ''; $('smartLab').style.display = t === 'smart' ? '' : 'none'; modeHint(); try{ fxSoon(true); }catch(_){} }
+Object.entries(TOOLS).forEach(([id,v])=>$(id).addEventListener('click',()=>{ setTool(v); PXI.sfx('tool'); }));
+$('t_bob').addEventListener('click',()=>{ setMode('cut'); setTool('bob'); });
+$('c_undo').onclick = ()=>cutStep(cutUndo, cutRedo);
+addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT') return;
+  const key = e.key.toLowerCase();
+  if(mode==='pose'){
+    if(e.ctrlKey || e.altKey) return;
+    if(key === 'r'){ setPoseTool('rot'); PXI.sfx('tool'); } else if(key === 'v'){ setPoseTool('move'); PXI.sfx('tool'); }
+    else if(key === 'k'){ e.preventDefault(); pKeyHere(); } else if(key === 'delete' || key === 'backspace'){ e.preventDefault(); pDelKey(); }
+    return; }
+  if(mode==='frame'){ const t = {b:'pencil', e:'eraser', g:'fill', l:'line', r:'rect', i:'pick', m:'select', v:'move'}[key];
+    if(!e.ctrlKey && !e.altKey && t){ setFpTool(t); PXI.sfx('tool'); }
+    else if((key === 'delete' || key === 'backspace') && fpad.sel){ e.preventDefault(); fpad.deleteSelection(); }
+    else if(key === 'escape') fpad.clearSelection();
+    else if(key === 'x' && !e.ctrlKey){ $('fMirror').checked = !$('fMirror').checked; $('fMirror').onchange(); }
+    return; }
+  if(mode==='layer'){
+    if(e.ctrlKey && key==='z'){ e.preventDefault(); lStep(e.shiftKey ? lRedo : lUndo, e.shiftKey ? lUndo : lRedo); }
+    else if(e.ctrlKey && key==='y'){ e.preventDefault(); lStep(lRedo, lUndo); }
+    else if((key==='delete' || key==='backspace') && lSel){ e.preventDefault(); deleteSelection(); }
+    else if(key==='escape' && lSel){ lSel = null; lFloat = null; draw(); status('已取消框选'); }
+    else if(!e.ctrlKey && !e.altKey && {b:'pen',e:'erase',i:'pick',v:'xform',d:'warp',m:'sel'}[key]){ setLTool({b:'pen',e:'erase',i:'pick',v:'xform',d:'warp',m:'sel'}[key]); PXI.sfx('tool'); }
+    return;
+  }
+  if(e.ctrlKey && key==='z'){ e.preventDefault(); cutStep(e.shiftKey ? cutRedo : cutUndo, e.shiftKey ? cutUndo : cutRedo); return; }
+  if(e.ctrlKey && key==='y'){ e.preventDefault(); cutStep(cutRedo, cutUndo); return; }
+  const k = {w:'wand',q:'smart',a:'addpx',s:'subpx'}[key]; if(!e.ctrlKey && !e.altKey && k){ setTool(k); PXI.sfx('tool'); } });
+/* New part: pick what it is first -> name and motion are set for it (still changeable in the motion card). */
+const PART_TYPES = [
+  {label:'眼睛', name:'眼睛', preset:'blink', tip:'把两只眼睛的像素涂出来，会自动眨眼、左右瞟一眼'},
+  {label:'头部（整个头）', name:'头部', preset:'head', tip:'把整个头涂出来：头比身体慢半拍、轻轻点头；挂在头上的头发、耳朵会跟着走'},
+  {label:'刘海 / 短发', name:'刘海', preset:'hair_short', tip:'紧跟身体，发梢慢半拍'},
+  {label:'长发 / 马尾', name:'马尾', preset:'hair_long', tip:'发梢拖在后面，会甩过头再回来'},
+  {label:'呆毛 / 触角', name:'呆毛', preset:'ahoge', tip:'根部硬、梢弹得久'},
+  {label:'蝴蝶结 / 发饰', name:'发饰', preset:'bow', tip:'很硬，只比身体慢一拍'},
+  {label:'丝带 / 飘带', name:'丝带', preset:'ribbon', tip:'很软，飘得最久'},
+  {label:'裙摆 / 衣摆', name:'裙摆', preset:'skirt', tip:'下摆沿宽度依次起伏'},
+  {label:'披风 / 围巾', name:'披风', preset:'cape3d', tip:'大幅度飘，带前后甩动'},
+  {label:'尾巴', name:'尾巴', preset:'hair_long', tip:'圈好后，在「动作 → 高级 → 重画箭头 / 曲线」里拖一条弯线当骨骼', after:'bone'},
+  {label:'手臂', name:'手臂', preset:'wave', tip:'绕固定点整体转，由呼吸和晃动带动'},
+  {label:'耳朵', name:'耳朵', preset:'ear_twitch', tip:'大部分时间不动，偶尔抖两下'},
+  {label:'挂饰 / 铃铛', name:'挂饰', preset:'pendulum', tip:'像钟摆来回晃，慢慢衰减'},
+  {label:'闪光（宝石 / 星星）', name:'闪光', preset:'twinkle', tip:'一闪一闪，只换成调色板里更亮的颜色'},
+  {label:'漂浮物 / 爱心', name:'漂浮物', preset:'float', tip:'整体上下缓缓浮动'},
+  {label:'其他（先不选动作）', name:'部件', preset:'', tip:'默认跟随身体，之后在动作区自己选'},
+];
+function pickPartType(){
+  return new Promise(res=>{
+    const back = document.createElement('div'); back.className = 'askDlg';
+    back.innerHTML = '<div class="dlg" style="width:min(560px,92vw)"><div class="dh">新建部件：这是什么？</div>'
+      + '<div class="db"><div class="hint" style="margin-top:0">选类型会自动起名并配好动作，之后还能在「属性」里换。</div><div class="ptypes" data-g></div></div>'
+      + '<div class="df"><button data-c>取消</button></div></div>';
+    const g = back.querySelector('[data-g]');
+    PART_TYPES.forEach(t=>{ const b = document.createElement('button'); b.textContent = t.label; b.title = t.tip;
+      b.onclick = ()=>done(t); g.appendChild(b); });
+    const done = v=>{ removeEventListener('keydown', key, true); back.remove(); res(v); };
+    const key = e=>{ if(e.key==='Escape'){ e.stopPropagation(); done(null); } };
+    back.querySelector('[data-c]').onclick = ()=>done(null);
+    back.addEventListener('pointerdown', e=>{ if(e.target===back) done(null); });
+    addEventListener('keydown', key, true);
+    document.body.appendChild(back);
+  });
+}
+function uniqueName(base){
+  if(!parts.some(q=>q.name===base)) return base;
+  for(let k=2;;k++) if(!parts.some(q=>q.name===base+k)) return base+k;
+}
+$('addPart').onclick = async()=>{
+  const t = await pickPartType(); if(!t) return;
+  addPart(uniqueName(PB.t(t.name))); PXI.sfx('pop');
+  const p = parts[cur]; if(t.preset) applyPreset(p, t.preset);
+  setMode('cut'); setTool(lastWand); renderParts(); draw(); tilesDirty(); autoPreview();
+  status(`已新建“${p.name}”${t.preset ? '（动作：' + ((ALGOS[algoOf(p)] || {}).tile || '') + '）' : ''}。${t.tip}。现在用魔棒点色块、或用加 / 减像素把它圈出来。`);
+};
+let apTimer = 0, apBusy = false, apAgain = false;
+let pvScale = 2; try{ pvScale = Math.max(1, Math.min(8, +localStorage.getItem('pm_pv') || 2)); }catch(e){}
+function pvUi(){ $('pvScaleV').textContent = '×' + pvScale; }
+function pvSet(v){ pvScale = Math.max(1, Math.min(8, v)); try{ localStorage.setItem('pm_pv', pvScale); }catch(e){} pvUi(); pvDraw(); }   // zoom is drawn here: no re-render
+pvUi();
+
+/* ---------- preview player: the server renders the frames once (a 1x sheet), the page plays them ----------
+   play / pause / step / scrub, slow motion, onion skin, hold to see the original, background. A new render keeps the
+   frame number and keeps playing, so changing a slider never makes the preview jump back to the start. */
+const pv = $('pv'), pvc = pv.getContext('2d');
+const PV_BGS = [{label:'格子'}, {label:'深色', color:'#202230'}, {label:'白色', color:'#ffffff'}, {label:'绿幕', color:'#00b140'}];
+const PV = {sheet:null, red:null, blue:null, n:0, w:0, h:0, fps:10, margin:0, i:0, playing:true, speed:1, onion:false, orig:false, bg:0, acc:0, last:0};
+// only the background is remembered: onion skin and slow motion always start off, so a later session never shows
+// coloured ghosts or a slow loop without the user having just switched them on
+try{ PV.bg = (+localStorage.getItem('pm_pv_bg') || 0) % PV_BGS.length; localStorage.removeItem('pm_pv_onion'); localStorage.removeItem('pm_pv_speed'); }catch(e){}
+const ICON_PLAY = PXI.icon('play'), ICON_PAUSE = PXI.icon('pause');
+let pvChecker = null;
+function pvPattern(){
+  if(pvChecker) return pvChecker;
+  const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d');
+  x.fillStyle = '#4a4b5c'; x.fillRect(0, 0, 16, 16); x.fillStyle = '#3c3d4c'; x.fillRect(0, 0, 8, 8); x.fillRect(8, 8, 8, 8);
+  return pvChecker = pvc.createPattern(c, 'repeat');
+}
+function pvTint(im, rgb){                       // a copy of the sheet washed in one colour, for the onion skin
+  const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d');
+  x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-atop'; x.fillStyle = `rgba(${rgb},.65)`; x.fillRect(0, 0, c.width, c.height);
+  return c;
+}
+function pvFrame(src, k, s){ pvc.drawImage(src, k * PV.w, 0, PV.w, PV.h, 0, 0, PV.w * s, PV.h * s); }
+function pvDraw(){
+  const has = !!PV.sheet;
+  pv.hidden = !has; $('pvEmpty').hidden = has;
+  $('pvPlay').innerHTML = PV.playing ? ICON_PAUSE : ICON_PLAY;
+  $('pvOnion').classList.toggle('on', PV.onion); $('pvOrig').classList.toggle('on', PV.orig);
+  $('pvBg').title = '预览背景：' + PV_BGS[PV.bg].label + '（点一下换）';
+  document.querySelectorAll('#pvSpeed b').forEach(b=>b.classList.toggle('on', +b.dataset.v === PV.speed));
+  const notes = [];                               // modes that change what the preview looks like are said out loud
+  if(PV.onion && !PV.orig) notes.push('洋葱皮开着：<i style="color:#ff7a7a">红</i> = 上一帧，<i style="color:#7ab4ff">蓝</i> = 下一帧（只在预览里，导出不受影响） <button class="sm" data-off="onion">关掉</button>');
+  if(PV.speed !== 1) notes.push(`正在 ${PV.speed}× 慢放 <button class="sm" data-off="speed">恢复正常速度</button>`);
+  $('pvNote').innerHTML = notes.join('<br>'); $('pvNote').hidden = !notes.length;
+  if(!has){ $('pvFrame').textContent = ''; $('pvFrames').innerHTML = ''; return; }
+  const s = pvScale, W = PV.w * s, H = PV.h * s;
+  if(pv.width !== W || pv.height !== H){ pv.width = W; pv.height = H; }
+  pvc.imageSmoothingEnabled = false; pvc.globalAlpha = 1;
+  const bg = PV_BGS[PV.bg]; pvc.fillStyle = bg.color || pvPattern(); pvc.fillRect(0, 0, W, H);
+  if(PV.orig && img.width){
+    pvc.drawImage(img, PV.margin * s, PV.margin * s, img.width * s, img.height * s);
+  }else{
+    if(PV.onion && PV.n > 1){
+      pvc.globalAlpha = .4; pvFrame(PV.red, (PV.i - 1 + PV.n) % PV.n, s); pvFrame(PV.blue, (PV.i + 1) % PV.n, s); pvc.globalAlpha = 1;
+    }
+    pvFrame(PV.sheet, PV.i, s);
+  }
+  const fr = $('pvFrames');                       // one cell per frame: played / current / still to come
+  if(fr.children.length !== PV.n) fr.innerHTML = '<i></i>'.repeat(PV.n);
+  [...fr.children].forEach((c, k)=>{ const hand = (PV.kinds || [])[k] === 'h', g = genOf(k), ed = !hand && frameEdits[g] && frameEdits[g].size;
+    c.className = (k === PV.i && !PV.orig ? 'now' : (k < PV.i ? 'past' : '')) + (ed ? ' edited' : '') + (hand ? ' hand' : ''); c.title = '第 ' + (k + 1) + ' 帧' + (hand ? '（手绘）' : ed ? '（有手改）' : ''); });
+  $('pvFrame').textContent = PV.orig ? '原图' : `${PV.i + 1} / ${PV.n}`;
+  if((mode === 'frame' || mode === 'pose') && PV.i !== fpIndex) fpLoad();
+  tlRender(); pInfo();
+}
+function pvLoad(j){
+  const im = new Image();
+  im.onload = ()=>{
+    const n = Math.max(1, j.report.frames);
+    PV.sheet = im; PV.n = n; PV.w = im.width / n; PV.h = im.height; PV.fps = j.fps || 10; PV.margin = j.margin || 0;
+    PV.durs = j.report.durations || null; PV.kinds = j.report.kinds || null;
+    if(PV.wantI != null){ PV.i = Math.max(0, Math.min(n - 1, PV.wantI)); PV.wantI = null; }
+    PV.i %= n; PV.red = pvTint(im, '255,70,70'); PV.blue = pvTint(im, '70,150,255');
+    { const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d', {willReadFrequently: true}); x.drawImage(im, 0, 0); PV.px = x.getImageData(0, 0, im.width, im.height).data; }
+    if(PV.wantClosed){ PV.wantClosed = false; const bp = (styleKey && STYLES[styleKey] && STYLES[styleKey].blink) || n; PV.i = Math.max(0, Math.min(n - 1, bp - 2)); PV.playing = false; }
+    PV.pivots = j.report.pivots || null; PV.bones = j.report.bones || null; PV.sub = j.report.sub || 3; pPending = null;
+    tlThumbs = null; pvDraw(); if((mode === 'frame' || mode === 'pose') && !fpad.drag) fpLoad(true); };
+  im.src = j.sheet;
+}
+function pvClear(){ PV.sheet = PV.red = PV.blue = null; PV.n = 0; PV.i = 0; pvDraw(); }
+function pvTick(t){
+  requestAnimationFrame(pvTick);
+  const dt = t - PV.last; PV.last = t;
+  if(!PV.playing || !PV.sheet || PV.n < 2 || PV.orig){ PV.acc = 0; return; }
+  PV.acc = Math.min(PV.acc + dt, 1000);                     // keeps real speed when frames come slowly, but a hidden tab does not fast-forward for minutes
+  let moved = false;
+  for(let guard = 0; guard < PV.n; guard++){                 // each frame stays as long as the timeline says (or 1 / fps)
+    const dur = ((PV.durs && PV.durs[PV.i]) || 1000 / PV.fps) / PV.speed;
+    if(PV.acc < dur) break;
+    PV.acc -= dur; PV.i = (PV.i + 1) % PV.n; moved = true;
+  }
+  if(moved) pvDraw();
+}
+requestAnimationFrame(pvTick);
+function pvPlay(on){ PV.playing = on === undefined ? !PV.playing : on; PV.acc = 0; pvDraw(); }
+function pvStep(d){ if(!PV.n) return; PV.playing = false; PV.i = (PV.i + d + PV.n) % PV.n; pvDraw(); }
+function pvShowOrig(on){ if(PV.orig === on) return; PV.orig = on; pvDraw(); }
+$('pvPlay').onclick = ()=>pvPlay();
+pv.addEventListener('click', ()=>pvPlay());
+$('pvPrev').onclick = ()=>pvStep(-1); $('pvNext').onclick = ()=>pvStep(1);
+$('pvFrames').addEventListener('click', e=>{ const k = [...$('pvFrames').children].indexOf(e.target); if(k < 0) return; PV.playing = false; PV.i = k; pvDraw(); });
+$('pvSpeed').addEventListener('click', e=>{ const b = e.target.closest('[data-v]'); if(!b) return; PV.speed = +b.dataset.v; PV.acc = 0; pvDraw(); });
+$('pvFold').onclick = ()=>{ const f = $('liveCard').classList.toggle('folded'); $('stage').classList.toggle('dockOpen', !f); try{ localStorage.setItem('pm_pv_fold', f ? '1' : ''); }catch(_){} };
+try{ if(localStorage.getItem('pm_pv_fold')){ $('liveCard').classList.add('folded'); $('stage').classList.remove('dockOpen'); } }catch(_){}
+$('pvOnion').onclick = ()=>{ PV.onion = !PV.onion; pvDraw(); };
+$('pvNote').addEventListener('click', e=>{ const b = e.target.closest('[data-off]'); if(!b) return;
+  if(b.dataset.off === 'onion') PV.onion = false; else { PV.speed = 1; PV.acc = 0; } pvDraw(); });
+$('pvBg').onclick = ()=>{ PV.bg = (PV.bg + 1) % PV_BGS.length; try{ localStorage.setItem('pm_pv_bg', PV.bg); }catch(_){} pvDraw(); };
+$('pvOrig').addEventListener('pointerdown', e=>{ e.preventDefault(); pvShowOrig(true); });
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev=>$('pvOrig').addEventListener(ev, ()=>pvShowOrig(false)));
+function pvKeyTarget(e){                                    // keys belong to the player unless a field or a dialog has them
+  const t = e.target, tag = t.tagName;
+  if(tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && t.type !== 'range' && t.type !== 'checkbox')) return false;
+  if(e.ctrlKey || e.altKey || e.metaKey) return false;
+  return $('exportDlg').hidden && !document.querySelector('.askDlg');
+}
+addEventListener('keydown', e=>{
+  if(!pvKeyTarget(e)) return;
+  if(e.code === 'Space'){ e.preventDefault(); if(!e.repeat){ spaceHeld = true; spacePanned = false; $('stage').classList.add('panReady'); } }
+  else if(e.key === ','){ e.preventDefault(); pvStep(-1); }
+  else if(e.key === '.'){ e.preventDefault(); pvStep(1); }
+  else if(e.key === 'o' || e.key === 'O'){ pvShowOrig(true); }
+});
+addEventListener('keyup', e=>{
+  if(e.code === 'Space' && pvKeyTarget(e)) e.preventDefault();          // a focused button must not also be "clicked" by the space
+  if(e.code === 'Space' && spaceHeld){ spaceHeld = false; $('stage').classList.remove('panReady'); if(!spacePanned) pvPlay(); }
+  if(e.key === 'o' || e.key === 'O') pvShowOrig(false);
+});
+addEventListener('blur', ()=>{ pvShowOrig(false); spaceHeld = false; $('stage').classList.remove('panReady'); });
+pvDraw();
+
+async function doPreview(){
+  if(!spritePath) return;                   // no parts yet is fine: the breathing alone is a preview too
+  if(apBusy){ apAgain = true; return; }
+  apBusy = true; status('渲染动画…');
+  try{ const j = await api('/api/render',{spec:spec(), scale:1});
+    pvLoad(j);
+    $('report').textContent = `${j.report.frames} 帧 · ${j.fps} 帧/秒 · 画布 ${j.report.size.join('×')} · 用色 ${j.report.colors_used}/${j.report.palette}`; status('完成');
+  }catch(err){ status('出错：'+err.message); }
+  apBusy = false; if(apAgain){ apAgain = false; doPreview(); }
+}
+function autoPreview(){ saveDraftSoon(); tilesDirty(); histSoon(); if(!$('autoPrev').checked) return; clearTimeout(apTimer); apTimer = setTimeout(doPreview, 250); }
+$('preview').onclick = doPreview;
+$('pvMinus').onclick = ()=>pvSet(pvScale-1); $('pvPlus').onclick = ()=>pvSet(pvScale+1);
+$('sway').addEventListener('input',()=>{ $('swayv').textContent = $('sway').value; });
+['sway','frames','fps','bobOn','bobRow','bobAmp'].forEach(id=>$(id).addEventListener('change',autoPreview));
+['sway','frames','fps','bobAmp','wind'].forEach(id=>$(id).addEventListener('change',clearStyle));
+$('wind').addEventListener('input',()=>{ $('windv').textContent = $('wind').value; });
+$('wind').addEventListener('change',()=>{ autoPreview(); });
+$('gust').addEventListener('input',()=>{ $('gustv').textContent = $('gust').value; });
+$('gust').addEventListener('change',()=>{ clearStyle(); autoPreview(); });
+function windUi(){
+  $('windSrcBtn').classList.toggle('on', !!windSrc); $('windSrcClr').hidden = !windSrc;
+  $('windSrcTip').textContent = windSrc ? '拖图上的「风」字标记改位置。风从它往外吹，离得近的更强。' : '没有风源时风一律朝右吹；点左边工具栏的「风源」可放一个';
+}
+$('windSrcBtn').onclick = ()=>{ if(!img.width) return; setMode('cut');
+  if(!windSrc){ windSrc = [Math.round(img.width*0.12), Math.round(img.height*0.35)];
+    if(+$('wind').value === 0){ $('wind').value = 1; $('windv').textContent = 1; clearStyle(); } }          // a source with no strength would do nothing
+  windUi(); clearStyle(); draw(); autoPreview(); status('风源已放好：拖图上的「风」字标记改位置；“风”滑块调强弱（负数 = 往里吸）'); };
+$('windSrcClr').onclick = ()=>{ windSrc = null; windUi(); draw(); autoPreview(); };
+$('exportGif').onclick = async()=>{
+  status('导出中…'); $('exBusy').hidden = false; $('exportGif').disabled = true; $('exportResult').textContent = '正在导出，请稍等…';
+  try{ const j = await api('/api/export',{spec:spec(), scale:+$('expScale').value, bg:$('expBg').value, sheet:$('expSheet').checked, trim:$('expTrim').checked});
+    $('exportResult').innerHTML = '已导出：GIF（'+j.gif_size.join('×')+'，'+j.frames+' 帧，'+j.fps+' 帧/秒）'+(j.sheet?'，精灵表 PNG + JSON':'')
+      + '<br><button id="exOpen">'+PXI.icon('folder')+'打开所在文件夹</button><br><small class="num">'+j.gif+'</small>';
+    $('exOpen').onclick = ()=>api('/api/reveal',{path:j.gif}).catch(e=>status('打不开文件夹：'+e.message)); status('导出完成'); PXI.sfx('done'); }
+  catch(err){ status('出错：'+err.message); $('exportResult').textContent = '导出出错：' + err.message; }
+  finally{ $('exBusy').hidden = true; $('exportGif').disabled = false; } };
+$('save').onclick = async()=>{ try{ const j = await api('/api/save',{spec:spec()}); try{ localStorage.removeItem(draftKey()); }catch(e){} snap = JSON.stringify(spec()); saveBadge(); status('已保存：'+j.saved); PXI.sfx('save');}catch(err){ status('出错：'+err.message); PXI.sfx('err');} };
+['brush','zoom','tol','smartLv'].forEach(id=>$(id).addEventListener('input',()=>{
+  $(id+'v').textContent = $(id).value; if(id==='zoom'){ zoom=+$('zoom').value; resize(); } }));
+['showMasks','bobOn'].forEach(id=>$(id).addEventListener('change',draw));
+$('bobRow').addEventListener('change',()=>{ bobRowPx=+$('bobRow').value; draw(); });
+
+/* ---------- sprite picker ---------- */
+let sprites = [];
+/* Draft: every change is also kept in this browser, so a refresh / restart does not lose what was not saved yet. */
+let draftTimer = 0;
+const draftKey = ()=>'pixelsprite_draft:' + spritePath;
+let snap = null;                                          // what is saved on disk (or was loaded): the badge compares against it
+function saveBadge(){ let dirty = false; try{ dirty = snap !== null && JSON.stringify(spec()) !== snap; }catch(e){} const st = $('saveState'); st.textContent = snap === null ? '' : (dirty ? '未保存' : '已保存'); st.classList.toggle('dirty', dirty);
+  st.title = dirty ? '有未保存的修改（已经自动存了草稿，下次打开会问你要不要恢复）' : '部件和动作设置都已保存'; }
+function saveDraftSoon(){
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(()=>{ try{ if(spritePath && hasWork()) localStorage.setItem(draftKey(), JSON.stringify({t:Date.now(), spec:spec()})); }catch(e){} saveBadge(); }, 800);
+}
+function readDraft(path){ try{ const d = JSON.parse(localStorage.getItem('pixelsprite_draft:'+path) || 'null'); return d && d.spec ? d : null; }catch(e){ return null; } }
+function hasWork(){ return parts.some(p=>p.mask.length) || breathPart.mask.length > 0; }
+function partFromSaved(p, i){
+  const o = Object.assign(newPart(p.name), {color:COLORS[i%COLORS.length], mask:p.mask, pivot:p.pivot, layer:p.layer||'front',
+    motion:p.motion, parent:p.parent||null, preset:p.preset||'',
+    root:p.root||null, tip:p.tip||null, path:p.path||null, lids:p.lids||null, breath:(p.breath===true||p.breath===false) ? p.breath : undefined, head:(p.head===true||p.head===false) ? p.head : undefined, arrowAuto: p.arrowAuto!==undefined ? !!p.arrowAuto : !(p.root&&p.tip)});
+  if(Array.isArray(p.keys) && p.keys.length) o.keys = p.keys.map(k=>({...k}));
+  if(p.follow != null) o.follow = +p.follow;
+  if(p.segs) o.segs = +p.segs;
+  if(p.px && p.px.length){ const W = img.width, a = new Int32Array(NPX()).fill(-1); p.px.forEach(([x,y,c])=>{ a[y*W+x] = c; }); o.px = a; o._pxMask = o.mask; }
+  return o;
+}
+async function loadSprite(path, force){
+  if(!path) return;
+  if(!force && path!==spritePath && hasWork() && !await ask('切换图片会清掉当前还没保存的部件，继续吗？')){ $('spriteSel').value = spritePath; return; }
+  spritePath = path; snap = null; windSrc = null; breathPart = {name:'呼吸主体', mask:[], kind:'breath'}; editBreath = false; styleKey = ''; styleTiles = null; styleSig = ''; parts = []; cur = -1; cutUndo = []; cutRedo = []; motionSig = ''; bodyOv = null; lUndo = []; lRedo = []; lDrag = null; bodySel = false; lSel = null; lFloat = null; pvClear(); frameEdits = {}; fDrag = null; lidDrag = null; hist = []; histPos = -1; $('report').textContent=''; $('exportResult').textContent='';
+  $('spriteSel').value = path; renderParts();
+  img = new Image();
+  img.onload = async()=>{
+    const c = document.createElement('canvas'); c.width=img.width; c.height=img.height;
+    const x = c.getContext('2d'); x.drawImage(img,0,0); alphaData = x.getImageData(0,0,img.width,img.height).data; swPrep = null;
+    buildPal();
+    const w = img.width, h = img.height; bobRowPx = Math.round(h*0.65); $('bobRow').value = bobRowPx;
+    $('projSize').textContent = w + '×' + h;
+    { const wr = $('wrap'), cs = getComputedStyle(wr);                       // fit the canvas into the free area (left of the preview)
+      const aw = wr.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), ah = wr.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const z = Math.max(+$('zoom').min, Math.min(+$('zoom').max, Math.floor(Math.min(aw / w, ah / h))));
+      if(z > 0){ zoom = z; $('zoom').value = z; $('zoomv').textContent = z; } }
+    let msg = `已载入 ${path}（${w}×${h}）`;
+    if(Math.max(w,h) > 400) msg += '。注意：这张图太大，不像规范化后的像素图：先到「规范化」页处理，否则抠图和渲染会被拒绝';
+    try{
+      const j = await (await fetch('/api/parts?sprite='+encodeURIComponent(path))).json();
+      const dr = readDraft(path);
+      if(dr && JSON.stringify(dr.spec) !== JSON.stringify(j.spec || null)){
+        const when = new Date(dr.t).toLocaleString();
+        if(await ask('找到上次没保存的修改（'+when+'）。要恢复吗？\n选“用已保存的”会丢掉这份草稿。', '恢复草稿', '用已保存的')) j.spec = dr.spec;
+        else { try{ localStorage.removeItem('pixelsprite_draft:'+path); }catch(e){} }
+      }
+      if(j.spec){ applySpec(j.spec); cur = parts.length?0:-1; windUi();
+        msg += `；找到以前保存的 ${parts.length} 个部件，已载入`; }
+      else msg += '；先点右上角“＋ 新部件”，再用魔棒点色块';
+    }catch(e){}
+    windUi(); renderParts(); resize(); layerInfo(); modeHint(); status(msg); renderStyleTiles(); tilesDirty(); autoPreview(); histReset(); setTimeout(()=>{ snap = JSON.stringify(spec()); saveBadge(); }, 1200);
+  };
+  img.onerror = ()=>status('这张图读不出来：'+path);
+  img.src = '/api/file?path='+encodeURIComponent(path)+'&t='+Date.now();
+  $('projThumb').src = img.src;
+}
+async function refreshSprites(select){
+  const j = await (await fetch('/api/sprites')).json(); sprites = j.sprites;
+  const rank = p => p.path.startsWith('data/characters')?0 : (p.path.includes('/uploads/')||p.path.includes('/sheets/'))?2 : 1;
+  const list = [...sprites].sort((a,b)=>rank(a)-rank(b)||a.path.localeCompare(b.path));
+  $('spriteSel').innerHTML = list.map(s=>`<option value="${s.path}" title="${s.w}×${s.h}${s.saved ? ' · 已保存部件' : ''}">${esc(s.path.split('/').pop().replace(/\.[^.]+$/,''))}${Math.max(s.w,s.h)>400?'（太大）':''}</option>`).join('');
+  return select || j.current;
+}
+$('spriteSel').onchange = ()=>loadSprite($('spriteSel').value);
+$('spriteUp').onchange = e=>{ const f = e.target.files[0]; if(!f) return;
+  const fr = new FileReader();
+  fr.onload = async()=>{ try{ const j = await api('/api/project/import',{name:f.name, data:fr.result}); const cur_ = await refreshSprites(j.path); await loadSprite(cur_); status('已导入为新项目：'+j.path.split('/').pop()); }
+    catch(err){ await ask(err.message, '知道了', '回首页'); } };
+  fr.readAsDataURL(f); e.target.value=''; };
+
+/* ---------- boot ---------- */
+(async()=>{
+  const pj = await (await fetch('/api/presets')).json(); PRESETS = pj.presets; STYLES = pj.styles || {}; ALGOS = pj.algos || {};
+  const first = await refreshSprites(new URLSearchParams(location.search).get('sprite'));
+  if(!first){ location.href = '/'; return; }                         // no project yet: the home page is where to start
+  await loadSprite(first, true);
+  setTimeout(()=>{ snap = JSON.stringify(spec()); saveBadge(); }, 1200);
+})();
+
+/* ---------- the right-hand panels: drag their left edge to change the width ---------- */
+{ const spl = $('splitter'); let dragging = false;
+  const setPW = w=>{ const v = Math.round(Math.max(260, Math.min(innerWidth*0.7, w))); document.body.style.setProperty('--pw', v + 'px'); return v; };
+  try{ const w = +localStorage.getItem('pm_pw'); if(w) setPW(w); }catch(e){}
+  spl.addEventListener('pointerdown', e=>{ dragging = true; spl.classList.add('drag'); try{ spl.setPointerCapture(e.pointerId); }catch(_){} e.preventDefault(); });
+  spl.addEventListener('pointermove', e=>{ if(dragging) setPW(innerWidth - e.clientX); });
+  const stop = ()=>{ if(!dragging) return; dragging = false; spl.classList.remove('drag'); try{ localStorage.setItem('pm_pw', parseInt(document.body.style.getPropertyValue('--pw'))); }catch(e){} };
+  spl.addEventListener('pointerup', stop); spl.addEventListener('pointercancel', stop); }
+
+/* ---------- layout glue: collapsible panels, export dialog, coordinates ---------- */
+document.querySelectorAll('.panel:not(.fixed) > .ph').forEach(h=>h.addEventListener('click', e=>{
+  if(e.target.closest('button,input,select,label,a')) return; h.parentElement.classList.toggle('collapsed');
+  if(h.parentElement.id === 'styleCard' && !h.parentElement.classList.contains('collapsed')) requestStyleTiles(); }));
+const exportDlg = $('exportDlg');
+$('openExport').onclick = ()=>{ exportDlg.hidden = false; if(!exportDlg._trimSet){ $('expTrim').checked = roomV() > 0; } };
+$('expTrim').addEventListener('change', ()=>{ exportDlg._trimSet = true; });
+$('exportClose').onclick = ()=>{ exportDlg.hidden = true; };
+exportDlg.addEventListener('pointerdown', e=>{ if(e.target === exportDlg) exportDlg.hidden = true; });
+addEventListener('keydown', e=>{ if(e.key==='Escape' && !exportDlg.hidden){ exportDlg.hidden = true; } });
+
+/* ---------- title-bar undo / redo: whatever the current mode undoes ---------- */
+$('tb_undo').onclick = ()=>{ if(mode==='layer') lStep(lUndo, lRedo); else cutStep(cutUndo, cutRedo); };
+$('tb_redo').onclick = ()=>{ if(mode==='layer') lStep(lRedo, lUndo); else cutStep(cutRedo, cutUndo); };
+
+/* ---------- file menu ---------- */
+const fileMenu = $('fileMenu');
+$('fileBtn').onclick = e=>{ e.stopPropagation(); fileMenu.hidden = !fileMenu.hidden; };
+addEventListener('pointerdown', e=>{ if(!fileMenu.hidden && !e.target.closest('#fileWrap')) fileMenu.hidden = true; });
+fileMenu.addEventListener('click', ()=>{ fileMenu.hidden = true; });
+$('mi_new').onclick = ()=>$('spriteUp').click();
+$('mi_help').onclick = ()=>{ location.href = '/help'; };
+$('mi_reveal').onclick = ()=>api('/api/reveal',{path:spritePath}).catch(e=>status('打不开文件夹：'+e.message));
+$('mi_about').onclick = async()=>{ const a = await (await fetch('/api/about')).json();
+  const desc = PB.lang === 'en' ? a.description : (a.description_zh || a.description);
+  await ask(`${a.name} v${a.version}\n\n${desc}\n\n${PB.t('你的文件在：')}\n${a.data}\n\n${PB.t('全部在本机运行，不联网、不上传。')}`, PB.t('好的'), PB.t('关闭')); };
+$('mi_pexp').onclick = async()=>{
+  try{ const j = await api('/api/parts/export',{spec:spec()}); status('部件文件已导出：'+j.path);
+    api('/api/reveal',{path:j.path}).catch(()=>{}); }catch(err){ status('出错：'+err.message); } };
+$('mi_pimp').onclick = ()=>$('partsUp').click();
+$('partsUp').onchange = async e=>{
+  const f = e.target.files[0]; e.target.value = ''; if(!f) return;
+  try{
+    const sp = JSON.parse(await f.text());
+    if(!sp || !Array.isArray(sp.parts)) throw new Error('这不是部件文件');
+    if(!await ask('导入“'+f.name+'”？\n\n当前项目已保存的部件和设置会被它覆盖（共 '+sp.parts.length+' 个部件）。', '导入', '取消')) return;
+    sp.sprite = spritePath;                                                   // it is applied to the project that is open now
+    await api('/api/save',{spec:sp}); try{ localStorage.removeItem(draftKey()); }catch(_){}
+    await loadSprite(spritePath, true); status('已导入部件文件');
+  }catch(err){ await ask('导入失败：'+err.message, '知道了', '关闭'); } };
+/* =====================================================================================
+   Canvas feel. A second canvas (#fx) over the sprite shows what the mouse is about to do (the brush outline, or the
+   whole patch the magic wand would take) and a short flash on every pixel that changes. The view zooms around the
+   mouse (Ctrl+wheel), and moves with the space bar or the middle button held down, coasting a little when let go.
+   ===================================================================================== */
+const fx = $('fx'), fctx = fx.getContext('2d'), REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FX_ADD = '255,255,255', FX_SUB = '255,122,122', FX_ERASE = '138,180,255';
+let hoverPx = null, wandHover = null, wandHoverKey = '', flashes = [], fxRaf = 0, fxWandStale = true;
+let spaceHeld = false, spacePanned = false;
+function fxFlash(pts, col, origin){
+  const t = performance.now(), lim = Math.min(pts.length, 5000);
+  for(let i=0;i<lim;i++){ const [x,y] = pts[i];
+    const d = origin && !REDUCED ? Math.min(360, Math.hypot(x-origin[0], y-origin[1]) * 9) : 0;      // the wand: a ripple from the click
+    flashes.push({x, y, t0: t + d, dur: 280, col}); }
+  fxSoon();
+}
+function fxSoon(masksChanged){ if(masksChanged) fxWandStale = true; if(!fxRaf) fxRaf = requestAnimationFrame(()=>{ fxRaf = 0; fxDraw(); }); }
+function fxEdges(pts, color, w){                       // outline of a set of pixels, along the pixel borders
+  const W = viewW(), set = new Set(pts.map(([x,y])=>y*W+x)), z = zoom; fctx.fillStyle = color;
+  pts.forEach(([x,y])=>{ const X = x*z, Y = y*z;
+    if(!set.has((y-1)*W+x)) fctx.fillRect(X-w+1, Y-w+1, z+2*w-2, w);
+    if(!set.has((y+1)*W+x)) fctx.fillRect(X-w+1, Y+z-1, z+2*w-2, w);
+    if(x===0 || !set.has(y*W+x-1)) fctx.fillRect(X-w+1, Y-w+1, w, z+2*w-2);
+    if(x===W-1 || !set.has(y*W+x+1)) fctx.fillRect(X+z-1, Y-w+1, w, z+2*w-2); });
+}
+function hoverShape(){                                 // what the mouse would touch, and in which colour
+  const h = hoverPx; if(!h || !inBounds(h) || pan) return null;
+  if(mode === 'frame'){
+    if(ftool === 'pick') return {pts: [h], col: '#fff'};
+    return {pts: fBrush(h), col: ftool === 'erase' ? '#8ab4ff' : '#fff'}; }
+  if(mode === 'layer'){
+    if(ltool === 'pen') return {pts: lBrushPts(h), col: '#fff'};
+    if(ltool === 'erase') return {pts: lBrushPts(h), col: '#8ab4ff'};
+    if(ltool === 'pick') return {pts: [h], col: '#fff'};
+    return null; }
+  if(tool === 'addpx') return {pts: brushPts(h), col: '#fff'};
+  if(tool === 'subpx') return {pts: brushPts(h), col: '#ff8a8a'};
+  return {pts: [h], col: '#fff'};
+}
+function fxDraw(){
+  fctx.clearRect(0, 0, fx.width, fx.height); if(!img.width) return;
+  const z = zoom, now = performance.now();
+  if(mode === 'cut' && (tool === 'wand' || tool === 'smart') && hoverPx && inBounds(hoverPx) && !pan){       // the patch one click would take
+    const k = hoverPx.join(',') + '|' + cur + '|' + editBreath + '|' + tool + $('tol').value + '|' + $('smartLv').value;
+    if(fxWandStale || k !== wandHoverKey){ wandHoverKey = k; fxWandStale = false; wandHover = wandRegion(hoverPx); }
+    if(wandHover && wandHover.length){ const own = ensureHoverOwner();
+      fctx.fillStyle = own ? 'rgba(255,122,122,.20)' : 'rgba(255,255,255,.16)'; wandHover.forEach(([x,y])=>fctx.fillRect(x*z, y*z, z, z));
+      fxEdges(wandHover, own ? 'rgba(255,138,138,.85)' : 'rgba(255,255,255,.75)', 1); }
+  } else wandHover = null;
+  if(mode === 'cut' && tool === 'bob' && hoverPx && inBounds(hoverPx)){
+    fctx.fillStyle = '#7dd3fc'; for(let x=0; x<fx.width; x+=10) fctx.fillRect(x, hoverPx[1]*z, 6, 2); }
+  const hs = hoverShape();
+  if(hs){ const pts = hs.pts.filter(inBounds); fxEdges(pts, 'rgba(0,0,0,.85)', zoom >= 8 ? 3 : 2); fxEdges(pts, hs.col, 1); }
+  flashes = flashes.filter(f=>now < f.t0 + f.dur);
+  const lw = Math.max(1, Math.round(z * 0.16));
+  flashes.forEach(f=>{ const p = (now - f.t0) / f.dur; if(p < 0) return;
+    const a = (1 - p) * 0.9, g = REDUCED ? 0 : p * z * 0.45;
+    fctx.globalAlpha = a; fctx.strokeStyle = `rgb(${f.col})`; fctx.lineWidth = lw;
+    fctx.strokeRect(f.x*z - g + lw/2, f.y*z - g + lw/2, z + 2*g - lw, z + 2*g - lw);
+    if(p < 0.35){ fctx.globalAlpha = (0.35 - p) * 1.2; fctx.fillStyle = `rgb(${f.col})`; fctx.fillRect(f.x*z, f.y*z, z, z); } });
+  fctx.globalAlpha = 1;
+  if(flashes.length) fxSoon();
+}
+function ensureHoverOwner(){                           // is the wand patch already in the current part (= a click takes it out)?
+  if(!wandHover || !wandHover.length) return false;
+  const part = editBreath ? breathPart : parts[cur]; if(!part) return false;
+  const [x,y] = hoverPx; return part.mask.some(q=>q[0]===x && q[1]===y);
+}
+function partAt(q){ for(let i=parts.length-1;i>=0;i--) if(parts[i].mask.some(m=>m[0]===q[0] && m[1]===q[1])) return parts[i]; return null; }
+cv.addEventListener('pointermove', e=>{
+  if(!img.width) return; const q = px(e);
+  if(hoverPx && hoverPx[0] === q[0] && hoverPx[1] === q[1]) return;
+  hoverPx = q; fxSoon();
+  if(inBounds(q) && mode === 'frame') $('coord').textContent = '第 ' + (PV.i + 1) + ' 帧　x ' + q[0] + '　y ' + q[1];
+  else if(inBounds(q)){ const p = partAt(q); $('coord').textContent = 'x ' + q[0] + '　y ' + q[1] + (p ? '　· ' + p.name : ''); }
+  else $('coord').textContent = '';
+});
+cv.addEventListener('pointerleave', ()=>{ hoverPx = null; $('coord').textContent = ''; fxSoon(); });
+['brush', 'lsize', 'tol', 'smartLv', 'fsize'].forEach(id=>$(id).addEventListener('input', ()=>fxSoon(true)));
+
+/* ---- zoom around a point, fit, pan with inertia ---- */
+const wrapEl = $('wrap');
+function setZoom(z, cx, cy){
+  z = Math.max(+$('zoom').min, Math.min(+$('zoom').max, Math.round(z))); if(z === zoom || !img.width) return;
+  const r = cv.getBoundingClientRect(), wr = wrapEl.getBoundingClientRect();
+  if(cx == null){ cx = Math.max(r.left, Math.min(r.right, wr.left + wrapEl.clientWidth / 2)); cy = Math.max(r.top, Math.min(r.bottom, wr.top + wrapEl.clientHeight / 2)); }
+  const fxp = (cx - r.left) / zoom, fyp = (cy - r.top) / zoom;
+  PXI.sfx(z > zoom ? 'zin' : 'zout');
+  zoom = z; $('zoom').value = z; $('zoomv').textContent = z; PXI.rangeFill($('zoom')); resize();
+  const r2 = cv.getBoundingClientRect(); wrapEl.scrollLeft += r2.left + fxp * z - cx; wrapEl.scrollTop += r2.top + fyp * z - cy;
+}
+function fitView(){
+  if(!img.width) return; const cs = getComputedStyle(wrapEl);
+  const aw = wrapEl.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), ah = wrapEl.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  const z = Math.max(+$('zoom').min, Math.min(+$('zoom').max, Math.floor(Math.min(aw / img.width, ah / img.height))));
+  if(z !== zoom){ PXI.sfx(z > zoom ? 'zin' : 'zout'); zoom = z; $('zoom').value = z; $('zoomv').textContent = z; PXI.rangeFill($('zoom')); resize(); }
+  wrapEl.scrollLeft = (wrapEl.scrollWidth - wrapEl.clientWidth) / 2; wrapEl.scrollTop = (wrapEl.scrollHeight - wrapEl.clientHeight) / 2;
+  status('适合窗口：' + z + '×');
+}
+let wheelAcc = 0;
+let lvAcc = 0;
+wrapEl.addEventListener('wheel', e=>{
+  if(e.altKey && mode === 'cut' && tool === 'smart'){   // Alt+wheel: the smart wand's range
+    e.preventDefault(); lvAcc += e.deltaY;
+    if(Math.abs(lvAcc) >= 40){ setSmartLv(+$('smartLv').value + (lvAcc < 0 ? 1 : -1)); lvAcc = 0; } return; }
+  if(!(e.ctrlKey || e.metaKey)) return;                // a plain wheel scrolls as usual
+  e.preventDefault(); wheelAcc += e.deltaY;
+  if(Math.abs(wheelAcc) >= 40){ setZoom(zoom + (wheelAcc < 0 ? 1 : -1), e.clientX, e.clientY); wheelAcc = 0; }
+}, {passive: false});
+let pan = null, coast = 0;
+wrapEl.addEventListener('mousedown', e=>{ if(e.button === 1) e.preventDefault(); });          // no autoscroll circle
+wrapEl.addEventListener('pointerdown', e=>{
+  if(!(e.button === 1 || (e.button === 0 && spaceHeld))) return;
+  e.preventDefault(); e.stopPropagation(); cancelAnimationFrame(coast);
+  pan = {x: e.clientX, y: e.clientY, sl: wrapEl.scrollLeft, st: wrapEl.scrollTop, hist: [[e.clientX, e.clientY, performance.now()]]};
+  spacePanned = true; $('stage').classList.add('panning'); try{ wrapEl.setPointerCapture(e.pointerId); }catch(_){} fxSoon();
+}, true);
+wrapEl.addEventListener('pointermove', e=>{
+  if(!pan) return;
+  wrapEl.scrollLeft = pan.sl - (e.clientX - pan.x); wrapEl.scrollTop = pan.st - (e.clientY - pan.y);
+  pan.hist.push([e.clientX, e.clientY, performance.now()]); if(pan.hist.length > 6) pan.hist.shift();
+}, true);
+function endPan(){
+  if(!pan) return; const h = pan.hist; pan = null; $('stage').classList.remove('panning'); fxSoon();
+  if(REDUCED || h.length < 2) return; const a = h[0], b = h[h.length-1], dt = b[2] - a[2];
+  if(dt <= 0 || performance.now() - b[2] > 90) return;                     // stopped before letting go: no coasting
+  let vx = (b[0] - a[0]) / dt, vy = (b[1] - a[1]) / dt; if(Math.hypot(vx, vy) < 0.3) return;
+  let last = performance.now();
+  const step = t=>{ const d = t - last; last = t; wrapEl.scrollLeft -= vx * d; wrapEl.scrollTop -= vy * d;
+    const f = Math.pow(0.92, d / 16); vx *= f; vy *= f; if(Math.hypot(vx, vy) > 0.03) coast = requestAnimationFrame(step); };
+  coast = requestAnimationFrame(step);
+}
+wrapEl.addEventListener('pointerup', endPan, true);
+wrapEl.addEventListener('pointercancel', endPan, true);
+
+/* ---- keys: [ ] brush, 0 fit, + - zoom, ? the shortcut sheet ---- */
+addEventListener('keydown', e=>{
+  if(!pvKeyTarget(e)) return;
+  if(e.key === '[' || e.key === ']'){ e.preventDefault(); const d = e.key === ']' ? 1 : -1;
+    if(mode === 'layer' || mode === 'frame'){ const s = $(mode === 'frame' ? 'fsize' : 'lsize'), v = Math.max(1, Math.min(3, +s.value + d)); s.value = v; status('笔刷 ' + v + ' 格'); }
+    else if(mode === 'cut' && tool === 'smart'){ setSmartLv(+$('smartLv').value + d); return; }
+    else { const s = $('brush'), v = Math.max(+s.min, Math.min(+s.max, +s.value + d)); s.value = v; $('brushv').textContent = v; PXI.rangeFill(s); status('笔刷 ' + v); }
+    PXI.sfx('tool'); fxSoon(); }
+  else if(e.key === '0'){ e.preventDefault(); fitView(); }
+  else if(e.key === '=' || e.key === '+'){ e.preventDefault(); setZoom(zoom + 1); }
+  else if(e.key === '-' || e.key === '_'){ e.preventDefault(); setZoom(zoom - 1); }
+  else if(e.key === '?'){ e.preventDefault(); keySheet(); }
+});
+const KEYS = [
+  ['画布', [['放大 / 缩小（以鼠标为中心）', ['Ctrl+滚轮']], ['放大 / 缩小', ['+', '-']], ['适合窗口', ['0']], ['拖动画面', ['按住空格拖', '中键拖']], ['笔刷变小 / 变大', ['[', ']']]]],
+  ['圈部件', [['魔棒', ['W']], ['智能魔棒（整块部件）', ['Q']], ['智能魔棒：选取范围大 / 小', ['Alt+滚轮', '[', ']']], ['加像素', ['A']], ['减像素', ['S']], ['涂抹时右键 = 减像素', ['右键']], ['魔棒：去掉这块', ['Alt+点', '右键']], ['撤销 / 重做（所有修改）', ['Ctrl+Z', 'Ctrl+Y']]]],
+  ['修补', [['画笔 / 橡皮', ['B', 'E']], ['吸管', ['I', '右键', 'Alt+点']], ['移动·拉伸 / 变形', ['V', 'D']], ['框选', ['M']], ['删除框里的像素 / 取消框选', ['Delete', 'Esc']]]],
+  ['逐帧修改', [['画笔 / 橡皮 / 吸管', ['B', 'E', 'I']], ['吸色', ['右键', 'Alt+点']], ['换帧', [',', '.']]]],
+  ['预览', [['播放 / 暂停', ['点一下空格']], ['上一帧 / 下一帧', [',', '.']], ['看原图', ['按住 O']], ['快捷键一览', ['?']]]],
+];
+function keySheet(){
+  if(document.querySelector('.askDlg')) return;
+  const back = document.createElement('div'); back.className = 'askDlg';
+  back.innerHTML = '<div class="dlg" style="width:min(640px,94vw)"><div class="dh">' + PXI.icon('keys') + '快捷键<span class="grow"></span><button class="ghost sm icon" data-c title="关闭（Esc）">' + PXI.icon('close') + '</button></div>'
+    + '<div class="db"><div class="keysheet">' + KEYS.map(([h, rows])=>'<h4>' + h + '</h4>' + rows.map(([t, ks])=>'<div><span>' + t + '</span><span>' + ks.map(k=>'<kbd>' + k + '</kbd>').join('') + '</span></div>').join('')).join('') + '</div></div></div>';
+  const done = ()=>{ removeEventListener('keydown', key, true); back.remove(); };
+  const key = e=>{ if(e.key === 'Escape' || e.key === '?'){ e.preventDefault(); e.stopPropagation(); done(); } };
+  back.addEventListener('pointerdown', e=>{ if(e.target === back || e.target.closest('[data-c]')) done(); });
+  addEventListener('keydown', key, true); document.body.appendChild(back); PXI.sfx('tool');
+}
+$('keysBtn').onclick = keySheet;
+$('toDraw').onclick = e=>{ e.preventDefault(); location.href = spritePath ? '/draw?sprite=' + encodeURIComponent(spritePath) : '/draw'; };   // the drawing page opens the same picture
+addEventListener('pb-lang', ()=>{ try{ draw(); modeHint(); }catch(_){} });   // the canvas marker and the tool line follow the language
+/* =====================================================================================
+   One undo history for everything. Every change ends in autoPreview(); a moment later the whole project (spec() and
+   which part is selected) is compared with the last entry and pushed if different, so a slider drag or a stroke is one
+   step. Undo / redo put an entry back through applySpec(), the same way a saved project is loaded.
+   ===================================================================================== */
+let hist = [], histPos = -1, histTimer = 0;
+function histState(){ return JSON.stringify({s: spec(), cur, eb: editBreath}); }
+function histReset(){ clearTimeout(histTimer); histTimer = 0; hist = [histState()]; histPos = 0; }
+function histSoon(){ clearTimeout(histTimer); histTimer = setTimeout(histNow, 300); }
+function histNow(){
+  clearTimeout(histTimer); histTimer = 0; if(!spritePath || histPos < 0) return;
+  const st = histState(); if(st === hist[histPos]) return;
+  hist = hist.slice(0, histPos + 1); hist.push(st); if(hist.length > 150) hist.shift(); histPos = hist.length - 1;
+}
+function histGo(d){
+  if(drawing || lDrag || fDrag || lidDrag || arrowDrag) return;          // not in the middle of a stroke
+  histNow();
+  const k = histPos + d;
+  if(histPos < 0 || k < 0 || k >= hist.length){ status(d < 0 ? '没有可以撤销的了' : '没有可以重做的了'); PXI.sfx('err'); return; }
+  histPos = k; const o = JSON.parse(hist[k]);
+  lFloat = null; lSel = null;
+  applySpec(o.s); cur = Math.min(o.cur, parts.length - 1); motionSig = ctlSig = advSig = ''; tileSeq++; editBreath = !!o.eb && breathPart.mask.length > 0;
+  windUi(); renderParts(); renderStyleTiles(); layerInfo(); fInfo(); PXI.ranges(); draw(); pvDraw(); autoPreview();
+  PXI.sfx(d < 0 ? 'undo' : 'redo'); status(d < 0 ? '已撤销（还能再撤 ' + histPos + ' 步）' : '已重做');
+}
+/* a saved spec -> the editor (loading a project, undo / redo) */
+function applySpec(sp){
+  parts = (sp.parts || []).map(partFromSaved);
+  bodyOv = null;
+  if(sp.body_ov && sp.body_ov.length){ bodyOv = new Int32Array(NPX()).fill(-2); sp.body_ov.forEach(([x,y,c])=>{ bodyOv[y*img.width+x] = c; }); }
+  breathPart.mask = (sp.bob && sp.bob.mask) || [];
+  if(sp.bob){ $('bobOn').checked = !!sp.bob.on; bobRowPx = sp.bob.below_row; $('bobRow').value = bobRowPx; $('bobAmp').value = sp.bob.amp || 1; }
+  if(sp.frames) $('frames').value = sp.frames; if(sp.fps) $('fps').value = sp.fps;
+  roomSet(Math.max(0, Math.min(96, +sp.room || 0)));          // before the frame edits: they are in frame pixels
+  styleKey = (sp.style && STYLES[sp.style.key]) ? sp.style.key : '';
+  $('wind').value = sp.wind || 0; $('windv').textContent = sp.wind || 0; $('gust').value = sp.wind_gust ?? 0.8; $('gustv').textContent = $('gust').value; windSrc = sp.wind_src || null;
+  if(sp.sway != null){ $('sway').value = sp.sway; $('swayv').textContent = sp.sway; }
+  frameEdits = {};
+  if(sp.frame_edits) for(const [i, list] of Object.entries(sp.frame_edits)){ const W = fW(); frameEdits[i] = new Map(list.map(([x,y,c])=>[y*W+x, c])); }
+  timeline = Array.isArray(sp.timeline) && sp.timeline.length ? sp.timeline.map(e=>({...e})) : null;
+}
+addEventListener('keydown', e=>{
+  if(!(e.ctrlKey || e.metaKey)) return; const k = e.key.toLowerCase(); if(k !== 'z' && k !== 'y') return;
+  const t = e.target; if((t.tagName === 'INPUT' && (t.type === 'text' || t.type === 'number')) || t.tagName === 'TEXTAREA') return;   // text undo in a field
+  if(document.querySelector('.askDlg') || !$('exportDlg').hidden) return;
+  e.preventDefault(); e.stopImmediatePropagation(); histGo(k === 'y' || e.shiftKey ? 1 : -1);
+}, true);
+$('tb_undo').onclick = $('c_undo').onclick = $('l_undo').onclick = $('f_undo').onclick = ()=>histGo(-1);
+$('tb_redo').onclick = $('l_redo').onclick = ()=>histGo(1);
+['c_undo', 'l_undo', 'f_undo'].forEach(id=>{ $(id).title = '撤销（Ctrl+Z）：任何修改都能撤销'; });
+
+/* =====================================================================================
+   Closed-eye line by hand: drag along an eye, the line is snapped to pixels (one pixel thick, no doubled corners) and
+   stored on the eye part (p.lids). One line per eye: a new line over the same columns replaces the old one.
+   ===================================================================================== */
+function lidPixels(pts){
+  let raw = [], prev = null;
+  pts.forEach(f=>{ const q = [Math.floor(f[0]), Math.floor(f[1])]; if(prev) lineBetween(prev, q).slice(1).forEach(r=>raw.push(r)); else raw.push(q); prev = q; });
+  raw = raw.filter((q,i)=>i === 0 || q[0] !== raw[i-1][0] || q[1] !== raw[i-1][1]);
+  const out = [];
+  for(const q of raw){ out.push(q); const n = out.length;
+    if(n >= 3){ const a = out[n-3], b = out[n-2], c = out[n-1];
+      if((a[0] === b[0] || a[1] === b[1]) && (c[0] === b[0] || c[1] === b[1]) && a[0] !== c[0] && a[1] !== c[1]) out.splice(n-2, 1); } }
+  const seen = new Set(); return out.filter(q=>{ const k = q.join(','); if(seen.has(k) || !inBounds(q)) return false; seen.add(k); return true; });
+}
+function finishLid(){
+  const {part, pts} = lidDrag; lidDrag = null;
+  const line = lidPixels(pts);
+  if(line.length < 2){ status('按住鼠标，顺着一只眼睛拖一条弧线（每只眼睛各画一条）'); draw(); return; }
+  const xs = new Set(line.map(q=>q[0]));
+  part.lids = (part.lids || []).filter(l=>l.filter(q=>xs.has(q[0])).length < 0.4 * l.length);
+  part.lids.push(line); PXI.sfx('pop');
+  status(`“${part.name}”：闭眼线 ${part.lids.length} 条${part.lids.length < 2 ? '，另一只眼睛也画一条' : ''}。预览会停在闭眼那一帧给你看`);
+  PV.wantClosed = true; renderMotion(); draw(); autoPreview();
+}
+$('ctl').addEventListener('click', e=>{
+  const b = e.target.closest('[data-act=lid],[data-act=lidclear]'); if(!b || cur < 0) return; const p = parts[cur];
+  if(b.dataset.act === 'lid'){ if(mode !== 'cut') setMode('cut'); editBreath = false; setTool('lid'); PXI.sfx('tool'); status('顺着一只眼睛按住拖一条弧线；两只眼睛各画一条'); }
+  else { p.lids = null; renderMotion(); draw(); autoPreview(); PXI.sfx('del'); status('已清除闭眼线，回到自动'); }
+});
+
+/* =====================================================================================
+   Frame by frame: the canvas shows one animation frame (as rendered, margin included) and paints straight on it.
+   The edits are stored per frame in frame pixels and the engine puts them on last (spec.frame_edits).
+   ===================================================================================== */
+function encFrames(){
+  const o = {}; let any = false; const W = fW();
+  for(const [i, ed] of Object.entries(frameEdits)){ if(!ed || !ed.size) continue; o[i] = [...ed].map(([k,c])=>[k % W, (k / W) | 0, c]); any = true; }
+  return any ? o : undefined;
+}
+function drawFrame(){
+  const z = zoom, W = fW(); ctx.imageSmoothingEnabled = false;
+  if(PV.sheet) ctx.drawImage(PV.sheet, PV.i * PV.w, 0, PV.w, PV.h, 0, 0, PV.w * z, PV.h * z);
+  const ed = frameEdits[PV.i]; if(!ed || !ed.size) return;
+  const pts = [];
+  ed.forEach((c, k)=>{ const x = k % W, y = (k / W) | 0; pts.push([x, y]);
+    if(c < 0){ ctx.fillStyle = '#1d1f26'; ctx.fillRect(x*z, y*z, z, z); } else { ctx.fillStyle = '#' + c.toString(16).padStart(6, '0'); ctx.fillRect(x*z, y*z, z, z); } });
+  if($('showMasks').checked){ const set = new Set(pts.map(([x,y])=>y*W+x)); ctx.fillStyle = 'rgba(94,224,181,.8)';
+    pts.forEach(([x,y])=>{ const X = x*z, Y = y*z;
+      if(!set.has((y-1)*W+x)) ctx.fillRect(X, Y, z, 1); if(!set.has((y+1)*W+x)) ctx.fillRect(X, Y+z-1, z, 1);
+      if(!set.has(y*W+x-1)) ctx.fillRect(X, Y, 1, z); if(!set.has(y*W+x+1)) ctx.fillRect(X+z-1, Y, 1, z); }); }
+}
+function fBrush(q){ const n = +$('fsize').value, o = Math.floor(n/2), r = []; for(let dy=0;dy<n;dy++) for(let dx=0;dx<n;dx++) r.push([q[0]-o+dx, q[1]-o+dy]); return r; }
+function fColorAt(q){
+  const ed = frameEdits[PV.i], k = q[1] * fW() + q[0]; if(ed && ed.has(k)) return ed.get(k);
+  if(!PV.px) return -1; const i = (q[1] * PV.sheet.width + PV.i * PV.w + q[0]) * 4, d = PV.px;
+  return d[i+3] > 127 ? (d[i] << 16) | (d[i+1] << 8) | d[i+2] : -1;
+}
+function setFTool(t){ ftool = t; }
+$('f_prev').onclick = ()=>pvStep(-1); $('f_next').onclick = ()=>pvStep(1);
+function fStamp(q){
+  const ed = frameEdits[PV.i] || (frameEdits[PV.i] = new Map()), v = ftool === 'erase' ? -1 : ink, W = fW(), fresh = [];
+  fBrush(q).filter(inBounds).forEach(([x,y])=>{ const k = y*W+x; ed.set(k, v); if(!fDrag.seen.has(k)){ fDrag.seen.add(k); fresh.push([x,y]); } });
+  if(fresh.length){ fxFlash(fresh, v < 0 ? FX_ERASE : FX_ADD); PXI.sfx(v < 0 ? 'sub' : 'add'); }
+}
+function fDown(e){
+  const q = px(e); if(!inBounds(q)) return;
+  if(ftool === 'pick' || e.altKey || e.button === 2){ const c = fColorAt(q);
+    if(c >= 0){ setInk(c); PXI.sfx('pick'); fxFlash([q], FX_ADD); } else status('这里是透明的，吸不到颜色');
+    if(ftool === 'pick') setFTool('pen'); return; }
+  if(PV.playing) pvPlay(false);
+  try{ cv.setPointerCapture(e.pointerId); }catch(_){}
+  fDrag = {last: q, seen: new Set()}; fStamp(q); draw();
+}
+function fMove(e){ if(!fDrag) return; const q = px(e); lineBetween(fDrag.last, q).forEach(fStamp); fDrag.last = q; draw(); }
+function fUp(){ if(!fDrag) return; fDrag = null; fInfo(); PV.drawn = -1; pvDraw(); autoPreview(); }
+/* =====================================================================================
+   Frame-by-frame: the timeline and the drawing pad.
+   timeline = null: the generated frames in order (nothing stored). Otherwise a list of frames as they play:
+   {g: k} = generated frame k of the physics loop (its hand edits are frameEdits[k], drawn on top),
+   {h: "<png>"} = drawn by hand (the physics never touches it; `from` remembers the generated frame it came from),
+   each with an optional `ms`. Frame mode edits the current frame on a PixelPad: on a generated frame the changed
+   pixels go into frameEdits, on a hand frame the whole picture is stored. The server renders the timeline
+   (report.kinds / report.durations), so the preview, the export and this strip always agree.
+   ===================================================================================== */
+var timeline = null, fpIndex = -1, fpBase = null, tlThumbs = null, fpad = null;
+function genN(){ return Math.max(1, +$('frames').value | 0); }
+function genOf(k){ return timeline && timeline[k] ? ((timeline[k].g ?? timeline[k].from ?? k) % genN()) : k; }
+function ensureTimeline(){ if(!timeline) timeline = Array.from({length: Math.max(PV.n || 0, genN())}, (_, k)=>({g: k % genN()})); }
+function normTimeline(){                          // the plain loop again: store nothing
+  if(timeline && timeline.length === genN() && timeline.every((e, k)=>!e.h && e.g === k && !e.ms)) timeline = null;
+}
+function frameRGBA(k){                            // the pixels of timeline frame k, from the rendered sheet
+  const W = PV.w, H = PV.h, d = new Uint8ClampedArray(W * H * 4), sw = PV.sheet.width;
+  for(let y = 0; y < H; y++){ const s0 = (y * sw + k * W) * 4; d.set(PV.px.subarray(s0, s0 + W * 4), y * W * 4); }
+  return d;
+}
+function rgbaPNG(d, w, h){ const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(d), w, h), 0, 0); return c.toDataURL('image/png'); }
+function origPNG(){                               // the still sprite, placed in a frame (margin included)
+  const c = document.createElement('canvas'); c.width = PV.w; c.height = PV.h; c.getContext('2d').drawImage(img, PV.margin, PV.margin); return c.toDataURL('image/png'); }
+
+fpad = new PixelPad({wrap: $('fpWrap'), canvas: $('fpCv'), w: 1, h: 1, zoom: 6,
+  onChange: why=>{ if(why === 'edit') fpCommit(); },
+  onPick: c=>{ if(!c){ status('这里是透明的，吸不到颜色'); PXI.sfx('err'); return; } setInk((c[0] << 16) | (c[1] << 8) | c[2]); PXI.sfx('pick'); },
+  onHover: p=>{ $('coord').textContent = p && p[0] >= 0 && p[1] >= 0 && p[0] < fpad.w && p[1] < fpad.h ? '第 ' + (PV.i + 1) + ' 帧　x ' + p[0] + '　y ' + p[1] : ''; }});
+{ const base = setInk; setInk = v=>{ base(v); fpad.color = [(v >> 16) & 255, (v >> 8) & 255, v & 255, 255]; }; }      // the pad paints with the editor's ink
+if(typeof ink === 'number') fpad.color = [(ink >> 16) & 255, (ink >> 8) & 255, ink & 255, 255];
+function setFpTool(t){ fpad.tool = t; fpad.draw(); document.querySelectorAll('#frameTools [data-ft]').forEach(b=>b.classList.toggle('on', b.dataset.ft === t)); }
+document.querySelectorAll('#frameTools [data-ft]').forEach(b=>b.onclick = ()=>{ setFpTool(b.dataset.ft); PXI.sfx('tool'); });
+$('fsize').addEventListener('change', ()=>{ fpad.brush = +$('fsize').value; fpad.draw(); });
+$('fMirror').onchange = ()=>{ fpad.mirror = $('fMirror').checked; fpad.draw(); };
+$('fOnion').onchange = ()=>fpOnion();
+$('fpWrap').addEventListener('pointerdown', ()=>{ if(spaceHeld) spacePanned = true; }, true);
+addEventListener('keydown', e=>{ if((mode === 'frame' || mode === 'pose') && e.code === 'Space' && !e.repeat) fpad.setSpace(true); });
+addEventListener('keyup', e=>{ if(e.code === 'Space') fpad.setSpace(false); });
+
+function fpLoad(force){
+  if((mode !== 'frame' && mode !== 'pose') || !PV.sheet || !PV.px) return;
+  if(!force && fpIndex === PV.i && fpBase) return;
+  const d = frameRGBA(PV.i), first = fpad.w !== PV.w || fpad.h !== PV.h;
+  fpad.setImage(d, PV.w, PV.h); fpBase = d.slice(); fpIndex = PV.i;
+  if(first) fpad.fit();
+  fpOnion(); fInfo();
+}
+function fpOnion(){
+  fpad.under = $('fOnion').checked && PV.n > 1 && PV.sheet ? [{data: frameRGBA((PV.i - 1 + PV.n) % PV.n), alpha: .33, tint: [255, 90, 90]},
+    {data: frameRGBA((PV.i + 1) % PV.n), alpha: .33, tint: [90, 150, 255]}] : [];
+  fpad.draw();
+}
+function fpCommit(){                              // a stroke ended: keep it in the project
+  const i = PV.i;
+  if((PV.kinds || [])[i] === 'h'){ ensureTimeline(); timeline[i].h = fpad.png(); }
+  else {
+    const k = genOf(i), ed = frameEdits[k] || (frameEdits[k] = new Map()), d = fpad.data, b = fpBase;
+    for(let p = 0, q = 0; p < d.length; p += 4, q++)
+      if(d[p] !== b[p] || d[p + 1] !== b[p + 1] || d[p + 2] !== b[p + 2] || d[p + 3] !== b[p + 3]) ed.set(q, d[p + 3] ? (d[p] << 16) | (d[p + 1] << 8) | d[p + 2] : -1);
+  }
+  fpBase = fpad.data.slice(); fInfo(); autoPreview();
+}
+
+function fInfo(){
+  if(mode !== 'frame') return;
+  const hand = (PV.kinds || [])[PV.i] === 'h', g = genOf(PV.i);
+  $('fLabel').textContent = PV.n ? '第 ' + (PV.i + 1) + ' / ' + PV.n + ' 帧' : '';
+  const n = !hand && frameEdits[g] ? frameEdits[g].size : 0, tot = Object.values(frameEdits).filter(m=>m && m.size).length;
+  $('fInfo').textContent = hand ? '手绘帧：改动作、改部件不会影响它' : (n ? '这一帧改了 ' + n + ' 个像素' : '这一帧没有手改') + (tot ? ' · 共 ' + tot + ' 帧有手改' : '');
+  $('f_clear').disabled = hand ? false : !n; $('f_clearAll').disabled = !tot;
+  $('f_clear').lastChild.textContent = hand ? '改回生成帧' : '清除这一帧';
+  tlRender();
+}
+$('f_clear').onclick = ()=>{
+  if((PV.kinds || [])[PV.i] === 'h'){ tlToGen(); return; }
+  delete frameEdits[genOf(PV.i)]; PXI.sfx('del'); fInfo(); autoPreview(); status('已清除这一帧的手改'); };
+$('f_clearAll').onclick = async()=>{ if(!await ask('丢掉所有帧上的手改？（可以用 Ctrl+Z 撤销）', '全部清除', '取消')) return;
+  frameEdits = {}; PXI.sfx('del'); fInfo(); autoPreview(); status('已清除所有帧的手改'); };
+
+/* ---- the strip ---- */
+function tlChanged(want){ normTimeline(); PV.wantI = want; autoPreview(); }
+function tlRender(){
+  if(!fpad || $('tl').hidden) return;
+  const box = $('tlCells'), n = PV.n;
+  $('tlPlay').innerHTML = PV.playing ? ICON_PAUSE : ICON_PLAY;
+  if(!PV.sheet){ box.innerHTML = '<span class="dim" style="align-self:center">预览生成中…</span>'; return; }
+  const th = 76, s = Math.max(1, Math.floor(th / PV.h * 2) / 2), tw = Math.max(40, Math.round(PV.w * s));
+  if(!tlThumbs){                                  // one small canvas per frame, built once per render
+    tlThumbs = [];
+    for(let k = 0; k < n; k++){ const c = document.createElement('canvas'); c.width = PV.w; c.height = PV.h; c.style.height = th + 'px'; c.style.width = Math.round(PV.w * th / PV.h) + 'px';
+      c.getContext('2d').drawImage(PV.sheet, k * PV.w, 0, PV.w, PV.h, 0, 0, PV.w, PV.h); tlThumbs.push(c); }
+    box.innerHTML = '';
+    for(let k = 0; k < n; k++){
+      const cell = document.createElement('div'); cell.className = 'tlc'; cell.dataset.k = k;
+      cell.innerHTML = '<div class="th"></div><div class="meta"><span class="n"></span><b></b><i class="kf"></i><span class="grow"></span><span class="ms"></span></div>';
+      cell.firstChild.appendChild(tlThumbs[k]); box.appendChild(cell);
+    }
+  }
+  const total = (PV.durs || []).reduce((a, b)=>a + b, 0) || n * 1000 / PV.fps;
+  [...box.children].forEach((cell, k)=>{
+    const hand = (PV.kinds || [])[k] === 'h', ms = (PV.durs && PV.durs[k]) || 1000 / PV.fps;
+    cell.classList.toggle('h', hand); cell.classList.toggle('now', k === PV.i);
+    cell.style.width = Math.round(Math.max(tw, Math.min(3, ms / (1000 / PV.fps)) * tw)) + 'px';   // a longer frame is a wider cell
+    cell.querySelector('.n').textContent = k + 1; cell.querySelector('b').textContent = hand ? '手绘' : '生成';
+    cell.querySelector('.ms').textContent = Math.round(ms) + 'ms';
+    { const g = genOf(k), sp_ = pPart(), kf = cell.querySelector('.kf');
+      kf.className = 'kf' + (hand ? '' : sp_ && pKeyAt(sp_, g) ? ' on' : parts.some(q=>posable(q) && pKeyAt(q, g)) ? ' any' : '');
+      kf.title = kf.className === 'kf' ? '' : '关键帧'; }
+  });
+  const cur = timeline && timeline[PV.i], hand = (PV.kinds || [])[PV.i] === 'h';
+  $('tlMs').value = cur && cur.ms ? cur.ms : '';
+  $('tlKind').textContent = hand ? '改回生成帧' : '转成手绘';
+  $('tlDel').disabled = n < 2; $('tlLeft').disabled = PV.i < 1; $('tlRight').disabled = PV.i >= n - 1;
+  $('tlSum').textContent = n + ' 帧 · ' + (total / 1000).toFixed(2) + ' 秒';
+  const now = box.children[PV.i]; if(now && (now.offsetLeft < box.scrollLeft || now.offsetLeft + now.offsetWidth > box.scrollLeft + box.clientWidth)) box.scrollLeft = now.offsetLeft - 40;
+}
+$('tlCells').addEventListener('click', e=>{ const c = e.target.closest('.tlc'); if(!c) return; PV.playing = false; PV.i = +c.dataset.k; pvDraw(); });
+$('tlPlay').onclick = ()=>pvPlay(); $('tlPrev').onclick = ()=>pvStep(-1); $('tlNext').onclick = ()=>pvStep(1);
+$('tlAdd').onclick = e=>{ e.stopPropagation(); $('tlAddMenu').hidden = !$('tlAddMenu').hidden; };
+addEventListener('pointerdown', e=>{ if(!e.target.closest('#tlAddMenu') && !e.target.closest('#tlAdd')) $('tlAddMenu').hidden = true; });
+$('tlAddMenu').addEventListener('click', e=>{
+  const b = e.target.closest('[data-add]'); if(!b || !PV.sheet) return; $('tlAddMenu').hidden = true;
+  ensureTimeline(); const i = PV.i, cur = timeline[i], a = b.dataset.add;
+  let entry;
+  if(a === 'copy') entry = {h: rgbaPNG(frameRGBA(i), PV.w, PV.h), from: genOf(i)};
+  else if(a === 'orig') entry = {h: origPNG()};
+  else if(a === 'blank') entry = {h: rgbaPNG(new Uint8ClampedArray(PV.w * PV.h * 4), PV.w, PV.h)};
+  else entry = {g: (genOf(i) + 1) % genN()};
+  if(cur && cur.ms) entry.ms = cur.ms;
+  timeline.splice(i + 1, 0, entry); PXI.sfx('pop'); status('已加一帧（第 ' + (i + 2) + ' 帧）'); tlChanged(i + 1);
+});
+$('tlDup').onclick = ()=>{ ensureTimeline(); const i = PV.i; timeline.splice(i + 1, 0, {...timeline[i]}); PXI.sfx('pop'); tlChanged(i + 1); };
+$('tlDel').onclick = ()=>{ ensureTimeline(); if(timeline.length < 2) return; const i = PV.i; timeline.splice(i, 1); PXI.sfx('del'); tlChanged(Math.min(i, timeline.length - 1)); };
+function tlMove(d){ ensureTimeline(); const i = PV.i, j = i + d; if(j < 0 || j >= timeline.length) return; [timeline[i], timeline[j]] = [timeline[j], timeline[i]]; tlChanged(j); }
+$('tlLeft').onclick = ()=>tlMove(-1); $('tlRight').onclick = ()=>tlMove(1);
+function tlToHand(){ ensureTimeline(); const i = PV.i, e = timeline[i]; timeline[i] = {h: rgbaPNG(frameRGBA(i), PV.w, PV.h), from: genOf(i), ...(e.ms ? {ms: e.ms} : {})};
+  PXI.sfx('done'); status('第 ' + (i + 1) + ' 帧转成了手绘帧：改动作、改部件不再影响它'); tlChanged(i); }
+function tlToGen(){ ensureTimeline(); const i = PV.i, e = timeline[i]; timeline[i] = {g: genOf(i), ...(e.ms ? {ms: e.ms} : {})};
+  PXI.sfx('undo'); status('第 ' + (i + 1) + ' 帧改回了生成帧'); tlChanged(i); }
+$('tlKind').onclick = ()=>{ if(!PV.sheet) return; ((PV.kinds || [])[PV.i] === 'h' ? tlToGen : tlToHand)(); };
+$('tlAllHand').onclick = async()=>{
+  if(!PV.sheet) return;
+  if(!await ask('把所有生成帧都转成手绘帧？\n\n之后改动作、改部件、改滑块，这些帧都不会再跟着变。（可以用 Ctrl+Z 撤销）', '全部转成手绘', '取消')) return;
+  ensureTimeline(); timeline = timeline.map((e, k)=>e.h ? e : {h: rgbaPNG(frameRGBA(k), PV.w, PV.h), from: genOf(k), ...(e.ms ? {ms: e.ms} : {})});
+  PXI.sfx('done'); tlChanged(PV.i); };
+$('tlMs').onchange = ()=>{ ensureTimeline(); const v = Math.round(+$('tlMs').value); const e = timeline[PV.i];
+  if(v >= 10) e.ms = Math.min(5000, v); else delete e.ms; tlChanged(PV.i); };
+
+$('m_frame').onclick = ()=>setMode(mode === 'frame' ? 'cut' : 'frame');
+
+/* =====================================================================================
+   Pose & keyframes: drag a part on a frame to turn it about its pivot or move it; the pose is kept as a key on that
+   generated frame (part.keys). Between keys the engine tweens; physics parts trail behind the posed motion.
+   ===================================================================================== */
+const POSABLE = ['swing', 'none', 'track', 'wave', 'phys'];
+var pDrag = null, pPending = null, pToolV = 'rot';   // var: setMode() may run before this line
+function posable(p){ return !!p && POSABLE.includes(p.motion.type) && (p.mask.length > 0 || hasPx(p)); }
+function pPart(){ const p = parts[cur]; return posable(p) ? p : null; }
+function pFrame(){ return genOf(PV.i); }
+function pHand(){ return (PV.kinds || [])[PV.i] === 'h'; }
+function poseKeys(p){
+  const n = genN(), m = new Map();
+  (p.keys || []).forEach(k=>{ const f = (((Math.round(+k.f) || 0) % n) + n) % n; m.set(f, {...k, f}); });
+  return [...m.values()].sort((a, b)=>a.f - b.f);
+}
+function poseAt(keys, f, n){                      // the same tween as the engine (sprite_rig.pose_at)
+  const val = k=>[+k.a || 0, +k.x || 0, +k.y || 0];
+  if(!keys.length) return [0, 0, 0];
+  if(keys.length === 1) return val(keys[0]);
+  f = ((f % n) + n) % n;
+  let j = keys.length - 1; keys.forEach((k, i)=>{ if(k.f <= f) j = i; });
+  const k0 = keys[j], k1 = keys[(j + 1) % keys.length], span = (((k1.f - k0.f) % n) + n) % n || n;
+  let u = ((((f - k0.f) % n) + n) % n) / span; const e = k0.e || 'ease';
+  if(e === 'hold') u = 0; else if(e !== 'linear') u = u * u * (3 - 2 * u);
+  const a = val(k0), b = val(k1); return a.map((v, i)=>v + (b[i] - v) * u);
+}
+function pPoseNow(p){ return poseAt(poseKeys(p), pFrame(), genN()); }
+function pKeyAt(p, g){ return poseKeys(p).find(k=>k.f === g) || null; }
+function pPivot(p){
+  if(PV.pivots && PV.pivots[p.name]) return PV.pivots[p.name];
+  if(!p.mask.length) return null;                 // not rendered yet: the middle of its top pixels
+  const ys = p.mask.map(q=>q[1]).sort((a, b)=>a - b), lim = ys[Math.floor(ys.length * .1)], top = p.mask.filter(q=>q[1] <= lim);
+  return [top.reduce((s, q)=>s + q[0], 0) / top.length + PV.margin, top.reduce((s, q)=>s + q[1], 0) / top.length + PV.margin];
+}
+function pFar(p, pv){                             // the part's far end from its pivot: where the bone handle goes
+  const sig = p.mask.length + '|' + pv[0] + '|' + pv[1];
+  if(p._farSig === sig) return p._far;
+  let best = [pv[0], pv[1] + 8], bd = -1;
+  p.mask.forEach(([x, y])=>{ const d = (x + PV.margin - pv[0]) ** 2 + (y + PV.margin - pv[1]) ** 2; if(d > bd){ bd = d; best = [x + PV.margin, y + PV.margin]; } });
+  p._far = best; p._farSig = sig; return best;
+}
+function pRot(v, deg){ const t = deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t); return [c * v[0] - s * v[1], s * v[0] + c * v[1]]; }
+function pHasPx(p, sx, sy){
+  if(sx < 0 || sy < 0 || sx >= img.width || sy >= img.height) return false;
+  const k = sy * img.width + sx;
+  if(hasPx(p)) return p.px[k] >= 0;
+  if(!p._ms || p._msN !== p.mask.length){ p._ms = new Set(p.mask.map(([x, y])=>y * img.width + x)); p._msN = p.mask.length; }
+  return p._ms.has(k);
+}
+function pSegs(p){ return Math.max(2, Math.min(6, +p.segs || 3)); }
+function pBone(p){ return PV.bones && PV.bones[p.name] ? PV.bones[p.name] : null; }
+function bendsAt(keys, f, n, segs){                // the same tween as the engine (sprite_rig.bends_at)
+  const nb = Math.max(0, segs - 1), val = k=>{ const b = (k.b || []).slice(0, nb).map(v=>+v || 0); while(b.length < nb) b.push(0); return b; };
+  if(!keys.length || !nb) return new Array(nb).fill(0);
+  if(keys.length === 1) return val(keys[0]);
+  f = ((f % n) + n) % n;
+  let j = keys.length - 1; keys.forEach((k, i)=>{ if(k.f <= f) j = i; });
+  const k0 = keys[j], k1 = keys[(j + 1) % keys.length], span = (((k1.f - k0.f) % n) + n) % n || n;
+  let u = ((((f - k0.f) % n) + n) % n) / span; const e = k0.e || 'ease';
+  if(e === 'hold') u = 0; else if(e !== 'linear') u = u * u * (3 - 2 * u);
+  const a = val(k0), b = val(k1); return a.map((v, i)=>v + (b[i] - v) * u);
+}
+function pBendNow(p){ return bendsAt(poseKeys(p), pFrame(), genN(), pSegs(p)); }
+function pFine(a, bends, F){                       // sprite_rig.fine_angles
+  const sub = PV.sub || 3, out = new Array(F).fill(0); out[0] += a;
+  bends.forEach((b, j)=>{ const c = (j + 1) * sub; [[c - 1, .25], [c, .5], [c + 1, .25]].forEach(([k, w])=>{ if(k > 0 && k < F) out[k] += w * b; }); });
+  return out;
+}
+function pPosed(bone, ang){                        // sprite_rig.posed_bone: joints after the turns, and each segment's total turn
+  const Q = [bone[0].slice()], phi = []; let t = 0;
+  for(let j = 0; j < bone.length - 1; j++){ t += ang[j]; phi.push(t); const v = pRot([bone[j + 1][0] - bone[j][0], bone[j + 1][1] - bone[j][1]], t); Q.push([Q[j][0] + v[0], Q[j][1] + v[1]]); }
+  return {Q, phi};
+}
+function pPixels(p){                               // the part's own pixels in frame pixels, and the bone segment each belongs to
+  const bone = pBone(p), sig = p.mask.length + '|' + hasPx(p) + '|' + PV.margin + '|' + (bone ? bone.flat().join(',') : '');
+  if(p._pxs && p._pxsSig === sig) return p._pxs;
+  const W = img.width, m = PV.margin, out = [];
+  const add = (sx, sy, r, g, b)=>out.push({x: sx + m, y: sy + m, c: 'rgb(' + r + ',' + g + ',' + b + ')', j: 0});
+  if(hasPx(p)){ for(let k = 0; k < p.px.length; k++){ const v = p.px[k]; if(v >= 0) add(k % W, (k / W) | 0, (v >> 16) & 255, (v >> 8) & 255, v & 255); } }
+  else if(alphaData) p.mask.forEach(([sx, sy])=>{ const i = (sy * W + sx) * 4; if(alphaData[i + 3]) add(sx, sy, alphaData[i], alphaData[i + 1], alphaData[i + 2]); });
+  if(bone) out.forEach(q=>{                        // nearest fine segment, as the engine does
+    let best = 1e9;
+    for(let j = 0; j < bone.length - 1; j++){
+      const A = bone[j], B = bone[j + 1], dx = B[0] - A[0], dy = B[1] - A[1], l2 = Math.max(dx * dx + dy * dy, 1e-9);
+      const t = Math.max(0, Math.min(1, ((q.x - A[0]) * dx + (q.y - A[1]) * dy) / l2)), d = Math.hypot(q.x - A[0] - t * dx, q.y - A[1] - t * dy);
+      if(d < best){ best = d; q.j = j; }
+    }
+  });
+  p._pxs = out; p._pxsSig = sig; return out;
+}
+function pPlace(p, a, x, y, b){                    // where the pose puts things: f([px, py], segment) -> [px, py]
+  const bone = pBone(p);
+  if(bone && b && b.some(v=>v)){
+    const {Q, phi} = pPosed(bone, pFine(a, b, bone.length - 1));
+    return {f: (q, j)=>{ const v = pRot([q[0] - bone[j][0], q[1] - bone[j][1]], phi[j]); return [Q[j][0] + v[0] + x, Q[j][1] + v[1] + y]; }, Q: Q.map(q=>[q[0] + x, q[1] + y])};
+  }
+  const pv = pPivot(p) || [0, 0];
+  const f = q=>{ const v = pRot([q[0] - pv[0], q[1] - pv[1]], a); return [pv[0] + v[0] + x, pv[1] + v[1] + y]; };
+  return {f, Q: bone ? bone.map(q=>f(q)) : null};
+}
+function pPoseFull(p){ return [...pPoseNow(p), pBendNow(p)]; }
+function pHit(pt){                                 // the posable part under the mouse, where it is drawn on this frame
+  const order = parts.map((p, i)=>i).filter(i=>posable(parts[i]));
+  order.sort((a, b)=>(parts[a].layer === 'back') - (parts[b].layer === 'back') || b - a);
+  const X = Math.floor(pt[0]), Y = Math.floor(pt[1]);
+  for(const i of order){
+    const p = parts[i], [a, x, y, b] = pPoseFull(p), pl = pPlace(p, a, x, y, b);
+    for(const q of pPixels(p)){ const r = pl.f([q.x, q.y], q.j); if(Math.round(r[0]) === X && Math.round(r[1]) === Y) return i; }
+  }
+  return -1;
+}
+function pJoints(p, pose){                         // the handles: [{k, at}] k = 1..segs (end of segment k), in frame pixels
+  const bone = pBone(p), [a, x, y, b] = pose;
+  if(!bone){ const pv = pPivot(p), far = pFar(p, pv), v = pRot([far[0] - pv[0], far[1] - pv[1]], a); return [{k: 1, at: [pv[0] + v[0] + x, pv[1] + v[1] + y]}]; }
+  const Q = pPlace(p, a, x, y, b).Q, sub = PV.sub || 3, out = [];
+  for(let k = 1; k <= pSegs(p); k++) out.push({k, at: Q[Math.min(Q.length - 1, k * sub)]});
+  return out;
+}
+function pOverlay(ctx, z){
+  if(mode !== 'pose') return;
+  const p = pPart(); if(!p || pHand()) return;
+  const pv = pPivot(p); if(!pv) return;
+  const shown = pDrag && pDrag.moved ? pDrag : (pPending && pPending.p === p ? pPending : null);
+  const pose = shown ? shown.now : pPoseFull(p), [a, x, y, b] = pose, pl = pPlace(p, a, x, y, b);
+  ctx.save();
+  if(shown){                                       // until the engine has drawn it: the part's own pixels at the new pose
+    ctx.globalAlpha = .92;
+    for(const q of pPixels(p)){ const r = pl.f([q.x, q.y], q.j); ctx.fillStyle = q.c; ctx.fillRect(Math.round(r[0] * z), Math.round(r[1] * z), Math.ceil(z) + 1, Math.ceil(z) + 1); }
+    ctx.globalAlpha = 1;
+  }
+  const bone = pBone(p), root = [(pv[0] + .5 + x) * z, (pv[1] + .5 + y) * z];
+  const line = bone ? pl.Q.map(q=>[(q[0] + .5) * z, (q[1] + .5) * z]) : [root, ...pJoints(p, pose).map(h=>[(h.at[0] + .5) * z, (h.at[1] + .5) * z])];
+  ctx.lineCap = ctx.lineJoin = 'round';
+  [['rgba(0,0,0,.75)', 5], ['#7cc6ff', 2]].forEach(([c, w])=>{ ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); line.forEach((q, i)=>i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); });
+  const hot = pDrag && pDrag.joint ? pDrag.joint : (pHover || 0);
+  pJoints(p, pose).forEach(h=>{ const X = (h.at[0] + .5) * z, Y = (h.at[1] + .5) * z, r = h.k === hot ? 7 : 5;
+    ctx.fillStyle = '#0d0e12'; ctx.fillRect(X - r - 2, Y - r - 2, 2 * r + 4, 2 * r + 4); ctx.fillStyle = h.k === hot ? '#fff' : '#7cc6ff'; ctx.fillRect(X - r, Y - r, 2 * r, 2 * r); });
+  ctx.beginPath(); ctx.arc(root[0], root[1], 6, 0, Math.PI * 2); ctx.fillStyle = '#0d0e12'; ctx.fill();
+  ctx.beginPath(); ctx.arc(root[0], root[1], 4, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+  if(pDrag && pDrag.moved){
+    const t = pDrag.tool === 'move' ? 'x ' + x + '  y ' + y : pDrag.joint > 1 ? PB.t('关节 {0}：{1}°', pDrag.joint - 1, Math.round(b[pDrag.joint - 2])) : Math.round(a) + '°';
+    ctx.font = '600 12px ' + getComputedStyle(document.body).fontFamily; const w = ctx.measureText(t).width + 10, c = pDrag.c;
+    const X = (c[0] + .5) * z, Y = (c[1] + .5) * z;
+    ctx.fillStyle = 'rgba(13,14,18,.85)'; ctx.fillRect(X + 10, Y - 26, w, 18); ctx.fillStyle = '#fff'; ctx.fillText(t, X + 15, Y - 13);
+  }
+  ctx.restore();
+}
+var pHover = 0;
+function pHandleAt(pt){                            // the joint handle under the mouse (k), or 0
+  const p = pPart(); if(!p || pHand()) return 0;
+  const r = 9 / fpad.zoom; let best = 0, bd = r;
+  pJoints(p, pPoseFull(p)).forEach(h=>{ const d = Math.hypot(pt[0] - h.at[0] - .5, pt[1] - h.at[1] - .5); if(d <= bd){ bd = d; best = h.k; } });
+  return best;
+}
+fpad.overlay = pOverlay;
+fpad.custom = {
+  hover(pt){ const h = pHandleAt(pt); if(h !== pHover){ pHover = h; fpad.cv.style.cursor = h ? 'grab' : ''; fpad.draw(); } },
+  down(pt, e){
+    if(pHand()){ status('这是手绘帧：摆姿只对生成帧有效（时间轴上灰色的帧）'); PXI.sfx('err'); return false; }
+    if(!PV.sheet){ status('预览还没生成好，稍等一下'); return false; }
+    let joint = pHandleAt(pt);
+    if(!joint){ const hit = pHit(pt); if(hit >= 0 && hit !== cur) selectPart(hit); }
+    const p = pPart(); if(!p){ status('点一下要摆的部件（头发、尾巴、武器……）'); PXI.sfx('err'); return false; }
+    const base = pPoseFull(p), pv = pPivot(p);
+    let c = [pv[0] + base[1], pv[1] + base[2]];             // what the drag turns about: the root, or the joint before the handle
+    if(joint > 1){ const js = pJoints(p, base); c = js[joint - 2].at; }
+    const tool = joint ? 'rot' : pToolV;
+    const a0 = Math.atan2(pt[1] - c[1] - .5, pt[0] - c[0] - .5);
+    pDrag = {p, pt, base, c, now: [base[0], base[1], base[2], base[3].slice()], moved: false, tool, joint, last: a0, acc: 0};
+  },
+  move(pt, e){
+    const d = pDrag; if(!d) return;
+    if(!d.moved && Math.hypot(pt[0] - d.pt[0], pt[1] - d.pt[1]) < .4) return;
+    d.moved = true;
+    if(d.tool === 'rot'){
+      if(Math.hypot(pt[0] - d.c[0] - .5, pt[1] - d.c[1] - .5) < 1.5) return;      // too close to the pivot to tell a direction
+      const r = Math.atan2(pt[1] - d.c[1] - .5, pt[0] - d.c[0] - .5); let st = r - d.last; st = ((st + 3 * Math.PI) % (2 * Math.PI)) - Math.PI; d.last = r; d.acc += st;
+      const snap = v=>e.shiftKey ? Math.round(v / 15) * 15 : Math.round(v), deg = d.acc * 180 / Math.PI;
+      if(d.joint > 1){ const b = d.base[3].slice(); b[d.joint - 2] = snap(d.base[3][d.joint - 2] + deg); d.now = [d.base[0], d.base[1], d.base[2], b]; }
+      else d.now = [snap(d.base[0] + deg), d.base[1], d.base[2], d.base[3].slice()];
+    } else d.now = [d.base[0], Math.round(d.base[1] + pt[0] - d.pt[0]), Math.round(d.base[2] + pt[1] - d.pt[1]), d.base[3].slice()];
+    pShowVals(d.now);
+  },
+  up(){ const d = pDrag; pDrag = null; if(d && d.moved) pSetKey(d.p, {a: d.now[0], x: d.now[1], y: d.now[2], b: d.now[3]}); }
+};
+function pShowVals(v){ $('pA').value = Math.round(v[0] * 10) / 10; $('pX').value = Math.round(v[1]); $('pY').value = Math.round(v[2]); }
+function pChanged(){
+  fpad.draw(); tlRender(); pInfo(); autoPreview();
+  if(!$('autoPrev').checked){ clearTimeout(apTimer); apTimer = setTimeout(doPreview, 250); }
+}
+function pSetKey(p, v){
+  if(pHand()) return;
+  const f = pFrame(), first = !poseKeys(p).length;
+  p.keys = poseKeys(p);
+  if(first && f !== 0) p.keys.push({f: 0});        // the first pose: the loop starts from the drawn pose
+  let k = p.keys.find(q=>q.f === f);
+  if(!k){ k = {f, e: $('pEase').value}; p.keys.push(k); }
+  p.keys.sort((a, b)=>a.f - b.f);
+  if(v.a != null) k.a = Math.round(v.a * 10) / 10;
+  if(v.x != null) k.x = Math.round(v.x);
+  if(v.y != null) k.y = Math.round(v.y);
+  if(v.b){ const b = v.b.slice(0, pSegs(p) - 1).map(q=>Math.round(q * 10) / 10); if(b.some(q=>q)) k.b = b; else delete k.b; }
+  ['a', 'x', 'y'].forEach(q=>{ if(!k[q]) delete k[q]; });
+  pPending = {p, now: [k.a || 0, k.x || 0, k.y || 0, bendsAt([k], f, genN(), pSegs(p))]};
+  PXI.sfx('pop'); pChanged();
+  status('“' + p.name + '”：第 ' + (f + 1) + ' 帧记了一个关键帧' + (first && f !== 0 ? '（第 1 帧自动记了原姿势，动画从原图开始）' : ''));
+}
+function pKeyHere(){ const p = pPart(); if(!p || pHand()) return; const v = pPoseFull(p); pSetKey(p, {a: v[0], x: v[1], y: v[2], b: v[3]}); }
+function pDelKey(){
+  const p = pPart(); if(!p) return; const f = pFrame();
+  if(!pKeyAt(p, f)){ status('这一帧没有关键帧'); return; }
+  p.keys = poseKeys(p).filter(k=>k.f !== f); PXI.sfx('del'); pChanged(); status('已删除第 ' + (f + 1) + ' 帧的关键帧');
+}
+function pInfo(){
+  if(mode !== 'pose') return;
+  const p = pPart(), hand = pHand(), f = pFrame(), n = genN();
+  $('pLabel').textContent = PV.n ? '第 ' + (PV.i + 1) + ' / ' + PV.n + ' 帧' : '';
+  const sel = $('pPart'), opts = parts.map((q, i)=>posable(q) ? '<option value="' + i + '">' + esc(q.name) + '</option>' : '').join('');
+  if(sel._opts !== opts){ sel.innerHTML = opts || '<option value="-1">（没有能摆的部件）</option>'; sel._opts = opts; }
+  sel.value = p ? String(cur) : (sel.options[0] ? sel.options[0].value : '-1');
+  const k = p && !hand ? pKeyAt(p, f) : null, ed = !p || hand;
+  ['pA', 'pX', 'pY', 'pEase', 'pKey'].forEach(id=>{ $(id).disabled = ed; });
+  $('pDel').disabled = !k; $('pClear').disabled = !p || !poseKeys(p).length;
+  if(p && !hand && !pDrag && ![$('pA'), $('pX'), $('pY')].includes(document.activeElement)) pShowVals(pPoseNow(p));
+  if(k) $('pEase').value = k.e || 'ease';
+  const ph = !!p && p.motion.type === 'phys';
+  $('pFollowLab').hidden = !ph;
+  const bn = !!p && !!pBone(p); $('pSegsLab').hidden = !bn; if(bn) $('pSegs').value = String(pSegs(p));
+  if(ph){ $('pFollow').value = p.follow ?? 1; $('pFollowv').textContent = (+(p.follow ?? 1)).toFixed(1); }
+  $('pKey').classList.toggle('pri', !k);
+  { const need = pNeedRoom(); $('pRoom').hidden = !need; if(need) $('pRoom').textContent = PB.t('画布不够大：加大 {0} 像素', Math.ceil((need + 2) / 8) * 8); }
+  const ks = p ? poseKeys(p) : [];
+  $('pInfo').textContent = hand ? '手绘帧：摆姿只对生成帧有效' : !p ? '点一下图上的部件（头发、尾巴、武器……）开始摆' :
+    ks.length ? '关键帧：第 ' + ks.map(q=>q.f + 1).join(PB.lang === 'en' ? ', ' : '、') + ' 帧' + (k ? ' · 这一帧是关键帧' : ' · 这一帧是补间') : '还没有关键帧：拖一下就会在这一帧记一个';
+  { const b = p && !hand && pBone(p) ? pBendNow(p) : []; $('pBend').textContent = b.some(v=>v) ? PB.t('弯曲 {0}', b.map(v=>Math.round(v) + '°').join(' / ')) : ''; }
+}
+function setPoseTool(t){ pToolV = t; $('p_rot').classList.toggle('on', t === 'rot'); $('p_move').classList.toggle('on', t === 'move'); modeHint(); }
+$('p_rot').onclick = ()=>{ setPoseTool('rot'); PXI.sfx('tool'); };
+$('p_move').onclick = ()=>{ setPoseTool('move'); PXI.sfx('tool'); };
+$('p_prev').onclick = ()=>pvStep(-1); $('p_next').onclick = ()=>pvStep(1);
+$('p_undo').onclick = ()=>histGo(-1);
+$('pPart').onchange = ()=>{ const i = +$('pPart').value; if(i >= 0){ selectPart(i); pInfo(); fpad.draw(); tlRender(); } };
+['pA', 'pX', 'pY'].forEach(id=>$(id).addEventListener('change', ()=>{ const p = pPart(); if(p) pSetKey(p, {a: +$('pA').value || 0, x: +$('pX').value || 0, y: +$('pY').value || 0, b: pBendNow(p)}); }));
+$('pSegs').onchange = ()=>{ const p = pPart(); if(!p) return; p.segs = +$('pSegs').value; p._pxs = null; pChanged(); status(PB.t('“{0}”分成 {1} 段：拖骨骼上的方块就能弯', p.name, p.segs)); };
+$('pEase').onchange = ()=>{ const p = pPart(); if(!p) return; const k = pKeyAt(p, pFrame()); if(!k) return;
+  p.keys = poseKeys(p); p.keys.find(q=>q.f === k.f).e = $('pEase').value; pChanged(); };
+$('pKey').onclick = pKeyHere; $('pDel').onclick = pDelKey;
+$('pClear').onclick = async()=>{ const p = pPart(); if(!p) return;
+  if(!await ask('删除“' + p.name + '”的全部关键帧？（可以用 Ctrl+Z 撤销）', '全部删除', '取消')) return;
+  p.keys = []; PXI.sfx('del'); pChanged(); status('已删除“' + p.name + '”的全部关键帧'); };
+$('pFollow').addEventListener('input', ()=>{ $('pFollowv').textContent = (+$('pFollow').value).toFixed(1); });
+$('pFollow').addEventListener('change', ()=>{ const p = pPart(); if(!p) return; p.follow = +$('pFollow').value; pChanged(); });
+{ const base = selectPart; selectPart = i=>{ base(i); if(mode === 'pose'){ pInfo(); fpad.draw(); tlRender(); } }; }
+['tlAdd', 'tlDup', 'tlDel', 'tlLeft', 'tlRight', 'tlKind', 'tlAllHand'].forEach(id=>$(id).classList.add('fonly'));
+$('tlMs').closest('label').classList.add('fonly');
+$('m_pose').onclick = ()=>setMode(mode === 'pose' ? 'cut' : 'pose');
+
+/* ---- room: empty pixels around the drawing in every frame, so posed parts can reach past it ---- */
+function roomV(){ return +$('room').value || 0; }
+function roomSet(v){
+  const s = $('room');
+  if(![...s.options].some(o=>+o.value === v)){ const o = document.createElement('option'); o.value = v; o.textContent = v + ' 像素'; s.appendChild(o); }
+  s.value = String(v); s._v = v;
+}
+async function roomChange(nv){
+  nv = Math.max(0, Math.min(96, Math.round(nv)));
+  const ov = $('room')._v || 0, d = nv - ov; if(!d){ roomSet(nv); return; }
+  const oW = img.width + 2 * (6 + ov), nW = img.width + 2 * (6 + nv), nH = img.height + 2 * (6 + nv);
+  let lost = 0;
+  for(const k of Object.keys(frameEdits)){                 // hand edits are in frame pixels: move them with the drawing
+    const m = frameEdits[k]; if(!m) continue; const nm = new Map();
+    m.forEach((c, q)=>{ const x = q % oW + d, y = Math.floor(q / oW) + d; if(x >= 0 && y >= 0 && x < nW && y < nH) nm.set(y * nW + x, c); else lost++; });
+    frameEdits[k] = nm;
+  }
+  if(timeline) await Promise.all(timeline.map(async e=>{       // hand-drawn frames too
+    if(!e.h) return; const im = new Image(); await new Promise(r=>{ im.onload = r; im.onerror = r; im.src = e.h; });
+    const c = document.createElement('canvas'); c.width = nW; c.height = nH; c.getContext('2d').drawImage(im, d, d); e.h = c.toDataURL('image/png'); }));
+  roomSet(nv); PXI.sfx('pop');
+  status(nv ? '画布四周各留 ' + nv + ' 像素空间' + (lost ? '（有 ' + lost + ' 个手改的像素在边外，丢掉了）' : '') : '画布不再外扩' + (lost ? '（有 ' + lost + ' 个手改的像素在边外，丢掉了）' : ''));
+  autoPreview(); if(!$('autoPrev').checked){ clearTimeout(apTimer); apTimer = setTimeout(doPreview, 250); }
+}
+$('room').addEventListener('change', ()=>roomChange(+$('room').value));
+function pNeedRoom(){                             // how far posed parts reach past the frame at their keys (0 = they fit)
+  if(!PV.sheet) return 0;
+  let need = 0; const W = PV.w, H = PV.h, n = genN();
+  parts.forEach(p=>{
+    if(!posable(p) || !p.mask.length) return; const ks = poseKeys(p); if(!ks.length) return;
+    const px = pPixels(p); if(!px.length) return;
+    const step = Math.max(1, Math.floor(px.length / 400));            // a sample of the pixels is enough
+    ks.forEach(k=>{ const [a, x, y] = poseAt([k], k.f, n), pl = pPlace(p, a, x, y, bendsAt([k], k.f, n, pSegs(p)));
+      for(let i = 0; i < px.length; i += step){ const r = pl.f([px[i].x, px[i].y], px[i].j); need = Math.max(need, -r[0], -r[1], r[0] + 1 - W, r[1] + 1 - H); } });
+  });
+  return need > 0.5 ? Math.ceil(need) : 0;
+}
+$('pRoom').onclick = ()=>{ const need = pNeedRoom(); if(need) roomChange(roomV() + Math.ceil((need + 2) / 8) * 8); };
+</script>
+</body>
+</html>

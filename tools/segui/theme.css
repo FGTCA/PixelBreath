@@ -1,0 +1,127 @@
+/* Copyright 2026 PixelBreath contributors. Licensed under the Apache License, Version 2.0.
+   PixelBreath — shared look of every page: tokens, buttons, inputs, title bar, dialogs.
+   Neutral cool greys, one amber accent, 1px inset lines, 2px "pixel" corners (clip-path), pixel icons from icons.js. */
+:root{
+  --bg-0:#0d0e12;          /* canvas well, input wells */
+  --bg-1:#14151a;          /* app chrome (title / status bars) */
+  --bg-2:#1a1b21;          /* panels */
+  --bg-3:#22242c;          /* raised: buttons, fields */
+  --bg-4:#2b2e38;          /* hover */
+  --line:#262830; --line-2:#33363f;
+  --fg:#e8e8ec; --fg-2:#a3a6b2; --fg-3:#6c7080;
+  --acc:#ffb547; --acc-hi:#ffc366; --acc-ink:#251803; --acc-soft:rgba(255,181,71,.12); --acc-line:rgba(255,181,71,.55);
+  --ok:#5ee0b5; --warn:#f5d97a; --bad:#ff7a7a;
+  --chk-a:#1d1f26; --chk-b:#24262e;
+  --ui:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+  --mono:"Cascadia Mono",Consolas,"JetBrains Mono",monospace;
+  --px:polygon(2px 0,calc(100% - 2px) 0,100% 2px,100% calc(100% - 2px),calc(100% - 2px) 100%,2px 100%,0 calc(100% - 2px),0 2px);
+  --checker:conic-gradient(var(--chk-a) 25%,var(--chk-b) 0 50%,var(--chk-a) 0 75%,var(--chk-b) 0);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg-1);color:var(--fg);font:12px/1.5 var(--ui);-webkit-font-smoothing:antialiased}
+a{color:var(--acc);text-decoration:none} a:hover{color:var(--acc-hi)}
+::selection{background:var(--acc);color:var(--acc-ink)}
+::-webkit-scrollbar{width:10px;height:10px} ::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#2c2f38;border:3px solid transparent;background-clip:padding-box} ::-webkit-scrollbar-thumb:hover{background-color:#3a3e4a}
+.mut{color:var(--fg-2)} .dim{color:var(--fg-3)} small{color:var(--fg-3)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.grow{flex:1}
+
+/* ---- pixel icons (icons.js) ---- */
+svg.i{width:12px;height:12px;display:block;flex:none;shape-rendering:crispEdges;fill:currentColor}
+svg.i.x2{width:24px;height:24px}
+
+/* ---- buttons: flat, 1px inset line, pixel corners. Plain <button> looks like .btn too ---- */
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:26px;padding:0 10px;color:var(--fg);background:var(--bg-3);
+  border:0;font:inherit;cursor:pointer;white-space:nowrap;clip-path:var(--px);box-shadow:inset 0 0 0 1px var(--line-2),inset 0 -2px 0 rgba(0,0,0,.25)}
+button:hover,.btn:hover{background:var(--bg-4)}
+button:disabled{opacity:.45;cursor:default}
+button.sm,.btn.sm{height:22px;padding:0 8px;font-size:11.5px}
+button.icon,.btn.icon{width:26px;padding:0} button.sm.icon{width:22px}
+button.ghost,.btn.ghost{background:transparent;box-shadow:none;color:var(--fg-2)} button.ghost:hover,.btn.ghost:hover{background:var(--bg-3);color:var(--fg)}
+button.pri,.btn.pri{background:var(--acc);color:var(--acc-ink);font-weight:700;box-shadow:inset 0 -2px 0 rgba(0,0,0,.22)}
+button.pri:hover,.btn.pri:hover{background:var(--acc-hi)}
+button.on,.btn.on{background:var(--acc-soft);color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc-line)}
+button.pri.on{background:var(--acc);color:var(--acc-ink)}
+button.danger:hover{color:var(--bad)}
+
+/* ---- fields ---- */
+input,select,textarea{font:inherit;color:var(--fg)}
+input[type=number],input[type=text],input:not([type]),select,textarea{height:24px;padding:0 7px;background:var(--bg-0);border:0;clip-path:var(--px);
+  box-shadow:inset 0 0 0 1px var(--line);outline:none}
+input[type=number]{width:58px;font-family:var(--mono);font-size:11.5px}
+input[type=number]:focus,input[type=text]:focus,input:not([type]):focus,select:focus,textarea:focus{box-shadow:inset 0 0 0 1px var(--acc-line)}
+select{padding-right:22px;appearance:none;cursor:pointer;
+  background:var(--bg-0) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges' fill='%23a3a6b2'%3E%3Crect x='3' y='4' width='6' height='1'/%3E%3Crect x='4' y='5' width='4' height='1'/%3E%3Crect x='5' y='6' width='2' height='1'/%3E%3C/svg%3E") right 6px center/12px no-repeat}
+select option{background:var(--bg-2);color:var(--fg)}
+/* range: thin track, amber fill (icons.js keeps --v up to date), small pixel thumb */
+input[type=range]{-webkit-appearance:none;appearance:none;height:16px;width:110px;background:transparent;cursor:pointer;padding:0;margin:0;--v:50%}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:linear-gradient(var(--acc),var(--acc)) 0 0/var(--v) 100% no-repeat,var(--bg-3)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:14px;margin-top:-5px;background:#f0f0f3;border:0;
+  clip-path:var(--px);box-shadow:inset 0 -2px 0 rgba(0,0,0,.25)}
+input[type=range]:hover::-webkit-slider-thumb{background:#fff}
+input[type=range]::-moz-range-track{height:4px;background:var(--bg-3)} input[type=range]::-moz-range-progress{height:4px;background:var(--acc)}
+input[type=range]::-moz-range-thumb{width:10px;height:14px;border:0;border-radius:0;background:#f0f0f3}
+/* checkbox: a small pixel switch */
+input[type=checkbox]{-webkit-appearance:none;appearance:none;width:24px;height:12px;margin:0;background:var(--bg-4);position:relative;cursor:pointer;flex:none;clip-path:var(--px)}
+input[type=checkbox]::after{content:'';position:absolute;left:2px;top:2px;width:8px;height:8px;background:var(--fg-3);transition:left .12s}
+input[type=checkbox]:checked{background:var(--acc)} input[type=checkbox]:checked::after{left:14px;background:var(--acc-ink)}
+label{display:inline-flex;align-items:center;gap:7px;cursor:pointer}
+
+/* ---- segmented switch, chips, kbd ---- */
+.seg{display:inline-flex;background:var(--bg-0);padding:2px;gap:2px;clip-path:var(--px)}
+.seg>*{font-weight:500;height:22px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;color:var(--fg-2);cursor:pointer;clip-path:var(--px);background:none;box-shadow:none}
+.seg>*:hover{color:var(--fg);background:none}
+.seg>.on{background:var(--bg-3);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line-2)}
+.seg.sm>*{height:20px;padding:0 8px;font-size:11px}
+.chip{display:inline-flex;align-items:center;height:18px;padding:0 6px;font-size:11px;color:var(--fg-2);background:var(--bg-3);clip-path:var(--px);white-space:nowrap}
+.chip.acc{color:var(--acc);background:var(--acc-soft)}
+kbd{font-family:var(--mono);font-size:10px;padding:0 4px;color:var(--fg-2);background:var(--bg-3);box-shadow:inset 0 -1px 0 rgba(0,0,0,.4)}
+.vsep{width:1px;height:18px;background:var(--line-2);flex:none}
+
+/* ---- title bar (every page) ---- */
+.appbar{display:flex;align-items:center;gap:10px;height:40px;padding:0 10px 0 12px;background:var(--bg-1);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:.14em;font-size:13px;color:var(--fg);text-decoration:none}
+.brand:hover{color:var(--fg)}
+.brand svg{width:20px;height:20px;shape-rendering:crispEdges}
+.brand .ver{font:10px var(--mono);letter-spacing:0;color:var(--fg-3);font-weight:400}
+.brand .zhname{font-size:12px;letter-spacing:.12em;color:var(--fg-2);font-weight:400}
+.brand .zhname:empty{display:none}
+.appbar .mid{flex:1;display:flex;justify-content:center}
+.appbar .seg a{color:var(--fg-2)} .appbar .seg a:hover{color:var(--fg)}
+
+/* ---- dialogs ---- */
+.modal,.askDlg{position:fixed;inset:0;background:rgba(5,6,9,.66);z-index:9000;display:flex;align-items:center;justify-content:center}
+.askDlg{z-index:9999}
+.dlg{background:var(--bg-2);color:var(--fg);width:min(460px,92vw);clip-path:var(--px);box-shadow:inset 0 0 0 1px var(--line-2)}
+.dlg .dh{display:flex;align-items:center;gap:8px;height:38px;padding:0 6px 0 14px;font-weight:700;border-bottom:1px solid var(--line)}
+.dlg .db{padding:14px;font-size:12.5px;line-height:1.7}
+.dlg .df{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--line);background:var(--bg-1)}
+.dlg .msg{white-space:pre-wrap}
+
+/* ---- busy line under the title bar ---- */
+.busyline{position:fixed;left:0;right:0;top:40px;height:2px;z-index:60;overflow:hidden}
+.busyline i,.busy i{position:absolute;top:0;bottom:0;width:30%;background:var(--acc);animation:busy 1s ease-in-out infinite}
+@keyframes busy{0%{left:-30%}100%{left:100%}}
+.busy{position:relative;height:3px;overflow:hidden;background:var(--bg-0);margin:8px 0}
+
+/* ---- checkerboard well for sprites ---- */
+.checker{background:var(--checker) 0 0/16px 16px}
+
+/* ---- hover tips (icons.js turns every title="…" into one of these) ---- */
+.pxtip{position:fixed;left:0;top:0;z-index:10000;max-width:300px;padding:7px 10px 8px;background:#0b0c10;color:var(--fg-2);font-size:11.5px;line-height:1.6;
+  clip-path:var(--px);box-shadow:inset 0 0 0 1px var(--line-2),inset 2px 0 0 var(--acc);pointer-events:none;opacity:0;transform:translateY(2px);
+  transition:opacity .08s,transform .08s;visibility:hidden}
+.pxtip.on{opacity:1;transform:none;visibility:visible}
+.pxtip .tth{display:flex;align-items:center;gap:6px;color:var(--fg);font-weight:700;font-size:12px}
+.pxtip .tth b:empty{display:none}
+.pxtip .tth kbd{font-weight:400;color:var(--acc);background:var(--acc-soft);box-shadow:none}
+.pxtip .tth + .ttb{margin-top:2px}
+button.dimmed{color:var(--fg-3)}
+/* shortcut sheet (? key) */
+.keysheet{display:grid;grid-template-columns:1fr 1fr;gap:2px 22px}
+.keysheet h4{grid-column:1/-1;margin:10px 0 2px;font-size:11px;letter-spacing:.08em;color:var(--acc)} .keysheet h4:first-child{margin-top:0}
+.keysheet div{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px dashed var(--line);color:var(--fg-2)}
+.keysheet div span:last-child{display:flex;gap:3px;flex:none}

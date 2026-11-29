@@ -1,0 +1,12 @@
+Third-party components bundled in the Windows build of PixelBreath
+
+  Python 3.12                PSF License
+  NumPy                      BSD-3-Clause
+  Pillow                     HPND (MIT-CMU style)
+  pywebview                  BSD-3-Clause
+  pythonnet / clr-loader     MIT
+  proxy_tools, bottle        MIT
+  PyInstaller (bootloader)   GPL-2.0-or-later with the PyInstaller exception (bundling is permitted)
+
+The window is rendered by the Microsoft Edge WebView2 runtime that ships with Windows 10/11 (not bundled).
+Everything runs locally. The program makes no network connections other than to 127.0.0.1.

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guide · PixelBreath</title>
+<link rel="stylesheet" href="/theme.css">
+<script src="/lang_en.js"></script>
+<script src="/i18n.js"></script>
+<script>
+  /* the Chinese guide is /help; follow the language switch */
+  if(PB.lang === 'zh') location.replace('/help');
+  addEventListener('pb-lang', e=>{ if(e.detail === 'zh') location.replace('/help'); });
+</script>
+<script src="/icons.js"></script>
+<style>
+  body{font-size:13.5px;line-height:1.75}
+  main{max-width:860px;margin:0 auto;padding:28px 28px 80px}
+  h1{font-size:22px;margin:4px 0 8px;letter-spacing:.02em}
+  h2{font-size:13px;letter-spacing:.06em;color:var(--fg-2);margin:36px 0 10px;padding-bottom:8px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+  h3{font-size:14px;margin:20px 0 4px}
+  p,li{color:#cfd0d8} ol{padding-left:22px}
+  code{font:12px var(--mono);background:var(--bg-3);padding:1px 6px;clip-path:var(--px)}
+  kbd{font-size:11px}
+  table{border-collapse:collapse;width:100%;margin:8px 0;font-size:12.5px}
+  td,th{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{color:var(--fg-3);font-weight:400;font-size:11px;letter-spacing:.06em}
+  td:first-child{white-space:nowrap;color:var(--fg)} td:first-child svg.i{display:inline-block;vertical-align:-1px;margin-right:6px;color:var(--fg-2)}
+  .tip{background:var(--bg-2);padding:10px 14px;margin:14px 0;color:#cfd0d8;clip-path:var(--px);box-shadow:inset 2px 0 0 var(--acc),inset 0 0 0 1px var(--line)}
+</style>
+</head>
+<body>
+<header class="appbar"><a class="brand" href="/"><span data-logo></span>PixelBreath</a><span class="vsep"></span><span class="mut">Guide</span><span class="grow"></span>
+  <button class="ghost sm" data-lang-toggle></button>
+  <a class="btn ghost sm" href="javascript:history.length > 1 ? history.back() : location.assign('/')"><i data-i="undo"></i>Back</a><a class="btn ghost sm" href="/"><i data-i="home"></i>Home</a></header>
+<main>
+<h1>Guide</h1>
+<p>PixelBreath turns a still pixel-art character into a looping idle animation. Everything runs on your own computer: no internet, no uploads, no model training.</p>
+
+<div class="tip">Want to see it first? The <b>“Cat-ear maid” and “Ellen (fan art)” samples</b> on the home page already have their parts and motions set up: click “Animate”, then click each entry in the part list to see how each piece was marked and which motion it uses.</div>
+
+<div class="tip">No pixel sprite yet? <b>Blank canvas</b> on the home page lets you draw one from scratch: pick a size and a palette (and optionally a picture to trace), then click “Save and animate”. Existing projects have a <b>Draw</b> button to go back and change the picture. The drawing page has a pencil (pixel-perfect lines), eraser, fill, line, rectangle, eyedropper, select and move, and a left–right mirror.</div>
+
+<h2>An animation in three steps</h2>
+<h3>① Fix the grid (only for AI-made “pseudo pixel” art)</h3>
+<p>In pixel-style pictures drawn by an AI, the “pixels” are not all the same size. Drop the picture in, drag the “Height in pixels” slider until the lines look cleanest, nudge the original to line up the grid if needed, fix a few colours with the pen / eyedropper and click “OK”. If your picture is already clean pixel art, click “Import a pixel sprite” on the home page instead.</p>
+
+<h3>② Mark the moving parts and pick their motions</h3>
+<ol>
+<li>Click <b>New</b> in the “Parts” panel on the right and pick what it is (eyes, bangs, ponytail, skirt, tail, arm…): the name and motion are set up for you.</li>
+<li>Click with the <b>Smart wand</b> (<kbd>Q</kbd>) on the left: a whole piece (the connected area of one group of shades, outline included) is added at once. Too much? Lower the “Range” at the top; too little? Raise it (or Alt+wheel on the picture). To select one colour at a time, use the plain <b>Magic wand</b> (<kbd>W</kbd>). Fill in the rest with <b>Add pixels / Remove pixels</b>.</li>
+<li>Pick a <b>motion</b> in the “Properties” panel on the right. There are only a few tiles, and each is a <b>genuinely different algorithm</b> (the tiles show your own part moving): Physics follow, Swing, Twitch, Float, Twinkle, and Blink for eyes. Then fine-tune it with the sliders below.</li>
+<li>Repeat until everything that should move has its part. Watch the small “Preview” window at the top right of the canvas.</li>
+</ol>
+
+<h3>③ Export</h3>
+<p><b>Export</b> at the top right of the title bar: pick the scale and the background and export a GIF, optionally with a sprite sheet (PNG + JSON). Afterwards you can open the folder right away.</p>
+
+<h2>Left toolbar</h2>
+<table>
+<tr><th>Tool</th><th>Shortcut</th><th>What it does</th></tr>
+<tr><td><i data-i="wand"></i>Magic wand</td><td><kbd>W</kbd></td><td>Click a patch to select the connected pixels of that colour; click again to remove it; right-click or Alt+click removes too</td></tr>
+<tr><td><i data-i="smartwand"></i>Smart wand</td><td><kbd>Q</kbd></td><td>One click selects a whole piece: the connected area of one group of shades (highlight, light, shadow), the outline around it and the small highlights inside; click again to remove it. Range 1–5: 1 = one colour only, higher = wider; change it with <kbd>Alt+wheel</kbd> or <kbd>[</kbd> <kbd>]</kbd>. Two areas separated by an outline never merge; touching areas of the same colour with no line between them (an arm against a sleeve of the same colour) cannot be told apart: fix those with Remove pixels</td></tr>
+<tr><td><i data-i="addpx"></i>Add pixels</td><td><kbd>A</kbd></td><td>Paint to add pixels to the current part (right button = remove)</td></tr>
+<tr><td><i data-i="subpx"></i>Remove pixels</td><td><kbd>S</kbd></td><td>Paint to take pixels out of the current part</td></tr>
+<tr><td><i data-i="bone"></i>Bone / arrow</td><td></td><td>Drag from “where it hangs” to “its tip”. For bending things (tails) drag a curved line and the motion runs along it</td></tr>
+<tr><td><i data-i="breath"></i>Breath line</td><td></td><td>When no “Breathing body” is marked, click a row on the picture as the breathing boundary</td></tr>
+<tr><td><i data-i="wind"></i>Wind source</td><td></td><td>Place a draggable wind source; the wind blows outward from it, stronger nearby</td></tr>
+<tr><td><i data-i="undo"></i>Undo / redo</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Any change can be undone: marking parts, touch-ups, frame edits, eyelid lines, motions, sliders, new or deleted parts</td></tr>
+<tr><td><i data-i="image"></i>Frame edit</td><td></td><td>Change pixels right on one frame of the animation; only that frame changes (see below)</td></tr>
+<tr><td><i data-i="fill"></i>Touch up</td><td></td><td>Paint, move, stretch, warp: fix the holes left where parts were cut out and loose bits. Right-click or Alt+click = pick a colour</td></tr>
+</table>
+<p>Rest the mouse on any button or slider for an explanation. On the canvas, the brush footprint follows the mouse; with the wand, the patch a click would take is outlined first; changed pixels flash briefly with a soft sound (turn it off with <i data-i="sound"></i> in the title bar).</p>
+
+<h2>Canvas</h2>
+<table>
+<tr><th>Action</th><th>Shortcut</th><th>What it does</th></tr>
+<tr><td>Zoom in / out</td><td><kbd>Ctrl</kbd>+wheel, or <kbd>+</kbd> / <kbd>-</kbd></td><td>Ctrl+wheel zooms around the mouse: point at what you want to see</td></tr>
+<tr><td>Fit window</td><td><kbd>0</kbd></td><td>Fit the whole picture into the canvas area</td></tr>
+<tr><td>Pan</td><td>Hold <kbd>Space</kbd> and drag, or drag with the middle button</td><td>It glides on a little when you let go; tapping Space (without dragging) still plays / pauses the preview</td></tr>
+<tr><td>Brush size</td><td><kbd>[</kbd> / <kbd>]</kbd></td><td>For add / remove pixels and the touch-up pen</td></tr>
+<tr><td>All shortcuts</td><td><kbd>?</kbd></td><td>Press it any time to see every shortcut</td></tr>
+</table>
+
+<h2>Preview window (top right of the canvas)</h2>
+<table>
+<tr><th>Action</th><th>Shortcut</th><th>What it does</th></tr>
+<tr><td>Play / pause</td><td>Tap <kbd>Space</kbd></td><td>Or click the preview picture</td></tr>
+<tr><td>Previous / next frame</td><td><kbd>,</kbd> / <kbd>.</kbd></td><td>Step through frames; or click the frame cells below</td></tr>
+<tr><td>Speed</td><td></td><td>0.25× / 0.5× slow motion, to see how hair ends and skirts follow the body</td></tr>
+<tr><td>Onion skin</td><td></td><td>The previous frame (red) and the next (blue) shown faintly behind, to see what moves in each frame</td></tr>
+<tr><td>Hold for the original</td><td>Hold <kbd>O</kbd></td><td>Shows the still original while held, back to the animation on release, for comparing</td></tr>
+<tr><td>Background</td><td></td><td>Checker / dark / white / green screen, to see it on different backgrounds</td></tr>
+</table>
+<p>When you change a part or a slider, the preview keeps playing from the current frame instead of jumping back to the start.</p>
+
+<h2>A few ideas</h2>
+<h3>Physics follow (hair, skirts, ribbons, tails, ahoge, bells…)</h3>
+<p>These do not loop a fixed clip: they follow the body's breathing and sway like springs. Hair, ribbons, skirts, ahoge and bells all use <b>the same algorithm</b>; only the sliders differ: <b>Softness</b> (how far the tip swings), <b>Strength</b>, <b>Ringing</b> (how long it wobbles before stopping; raise it for ahoge and bells), <b>Ripple</b> (rises and falls across the width, for skirts) and <b>Depth</b> (swings forward and back). All you decide is where it “hangs” (the start of the arrow).</p>
+<h3>Swing (arms) and Twitch (cat ears)</h3>
+<p>Things that do not bend turn around a <b>fixed pivot</b>. The pivot is the white circle with a cross on the picture; drag it to move it. Turning the wrong way? Click “⇄ Flip” in the properties.</p>
+<h3>Breathing body</h3>
+<p>“Breathing body” in the part list: the marked pixels (body, head) rise and fall with the breathing as a whole; what is not marked (tails, weapons) stays still and is not stretched. Click “Mark automatically”, then take out what should not move with “Remove pixels”.</p>
+<h3>Head (the whole head)</h3>
+<p>Make a new part of the kind “Head (the whole head)” and paint the whole face with its hair and ears into it (overlapping bangs or ear parts is fine). The head follows the breathing <b>half a beat late</b>; <b>Nod</b> lets it sink a little more on each breath out, and <b>Sway sideways</b> moves it to each side once per loop. It always moves by whole pixels, so it never blurs. Parts rooted on the head (bangs, ponytail, ears, ornaments) follow it automatically, and soft ones get flung a little; if a part follows the wrong thing, change it under its “Advanced → Follows the head”.</p>
+<h3>Glance</h3>
+<p>“Glance” on the eyes part moves the pupils one pixel sideways and fills the gap with eye white. Only visible when the eyes have white (light pixels); for small eyes without white keep “Always look ahead”.</p>
+<h3>Overall style · wind · depth</h3>
+<p>The three “Overall style” cards (Calm / Lively / Sleepy) change the tempo and strength of the whole character in one click. <b>Wind</b> under “Global” blows soft parts to one side, and <b>Gustiness</b> decides whether it “keeps blowing” or “comes in gusts” (things bend, then spring back and wobble, softer ones longer). <b>Depth</b> on a selected part swings it forward and back, bigger when near and smaller when far, passing in front of and behind the body (fake 3D).</p>
+<h3>Two parts overlapping</h3>
+<p>Motions add up and overlapping pixels are drawn once. A ribbon part painted on a braid, for instance, swings with the braid and flutters with the ribbon where they overlap.</p>
+
+<h3>Eyelid line (when the blink looks off)</h3>
+<p>The closed-eye line is worked out automatically: it follows the shape of each eye, so slanted eyes get a slanted lid; the lid colour comes from the lash line the artist drew and the skin from the cheek right below the eye. If it still looks off (unusual styles, a tilted head), click <b>Eyelid line → Draw</b> in the eyes part's “Properties” and drag an arc along each eye: on the closed frame the lid lands on that line, half-closed halfway. The preview then stops on the closed frame to show you; drawing again replaces the line, and “Clear” returns to automatic.</p>
+
+<h2>Frame-by-frame animation (timeline)</h2>
+<p><i data-i="image"></i> at the bottom of the left toolbar opens frame mode: the canvas shows one frame of the animation, and the pencil, eraser, fill, line, rectangle, eyedropper, select and move tools on the left draw right on it (right-click picks a colour, <kbd>X</kbd> toggles the mirror); only that frame changes. The onion skin shows the previous frame (red) and the next (blue) faintly underneath.</p>
+<p>The timeline along the bottom is the order the animation plays in. There are two kinds of frames:</p>
+<ul>
+<li><b>Generated frames</b> (grey): worked out by the physics. What you draw on one is an edit on top; when you change motions or parts the frame is worked out again and the edit stays where it was.</li>
+<li><b>Hand-drawn frames</b> (amber): a fixed picture that motions, parts and sliders never change.</li>
+</ul>
+<p>On the timeline you can add a <b>New frame</b> (a copy of this frame, a copy of the original, a blank frame, or another generated frame), <b>Duplicate</b>, delete and move frames, turn a frame <b>To hand-drawn</b> or <b>Back to generated</b>, turn <b>All to hand-drawn</b>, and set how long each frame is held (<b>Hold</b>, in ms; empty = follow the frame rate; longer frames get wider cells). Exported GIFs and sprite sheets follow the timeline's order and timing. Everything can be undone with <kbd>Ctrl</kbd>+<kbd>Z</kbd>.</p>
+
+<h2>Pose &amp; keyframes</h2>
+<p><i data-i="pose"></i> at the bottom of the left toolbar opens pose mode: drag parts right on a frame to pose them, say to raise a weapon or lift a tail.</p>
+<ul>
+<li><b>Turn</b> (<kbd>R</kbd>): drag a part to turn it about the white dot (a physics part about the start of its arrow, other parts about their pivot). Hold <kbd>Shift</kbd> for 15° steps.</li>
+<li><b>Move</b> (<kbd>V</kbd>): drag a part to move it as a whole.</li>
+<li>Clicking a part in the picture selects it; dragging empty space moves the selected part. The bar above also takes an angle and x, y directly.</li>
+<li><b>Bend</b>: soft parts such as hair and tails have blue squares on their bone. Drag a square and the bone bends at the joint before it, with everything after it following; the first square turns the whole part. <b>Joints</b> in the bar sets how many segments the bone has (2 to 6; more segments, more places to bend).</li>
+</ul>
+<p>When you let go, the frame gets a <b>key</b> (a blue diamond on the timeline). The first time you pose a part, frame 1 keeps the drawn pose automatically, so the loop starts from the picture. Between keys the pose is tweened; <b>Ease</b> can be <b>Smooth</b> (eases in and out), <b>Linear</b>, or <b>Hold</b> (stays in this pose, then jumps to the next key). The animation loops, so the last key tweens back to the first.</p>
+<p>Physics parts such as hair, tails and skirts trail behind when posed: their end lags, overshoots and swings back. <b>Follow</b> sets how much; 0 = follows the pose exactly. A segment with a “Parent segment” set in Properties goes along with its parent's pose. Breathing and sway still play on top.</p>
+<p><b>Canvas room</b>: by default every frame has just 6 pixels around the drawing, so a raised weapon or a tail swung out gets cut off at the edge. When that happens the bar shows a “Canvas too small” button that adds room on every side (or pick “Canvas room” under Global on the right). In the export, tick “Trim empty borders” and the GIF and sprite sheet keep only the area that is used.</p>
+<p class="tip">The further pixel art turns or bends, the blurrier it gets: up to twenty or thirty degrees stays clean; for a frame turned a lot, make it hand-drawn and touch it up with the pencil.</p>
+<h2>Saving and files</h2>
+<p><b>Save</b> in the title bar stores the parts and motion settings; they load again when you open the project from the home page. Forgot to save? Every change also writes a draft, and next time you are asked whether to restore it.</p>
+<p>The “File” menu can <b>export / import a parts file</b> (<code>.parts.json</code>), to back it up or reuse the parts on another copy of the same picture.</p>
+<div class="tip">All your files are in “Documents\PixelBreath”: <code>data\sprites</code> holds the projects' pixel sprites, <code>data\parts</code> the part settings, <code>exports</code> the exported GIFs and sprite sheets. Uninstalling never deletes them.</div>
+
+<h2>Common questions</h2>
+<h3>Importing says “too many colours / too big”</h3>
+<p>It is not clean pixel art (usually AI-made pseudo pixel art). Click “Use “Fix grid” for this picture instead” in the message.</p>
+<h3>The tail / weapon stretches when breathing</h3>
+<p>Click “Breathing body” in the part list, click “Mark automatically”, then remove the weapon with “Remove pixels”; tails are handled by “Follows breathing” automatically.</p>
+<h3>The motion is too big / parts tear apart</h3>
+<p>Pull “Softness” and “Strength” back, or pick “Calm” under “Overall style”.</p>
+<h3>The preview is too small / the right panel too narrow</h3>
+<p>“＋ / －” in the preview's title bar changes its zoom, dragging the bottom-right corner of the preview changes its height, and the arrow at the far right collapses it; the slider at the bottom left of the canvas changes the canvas zoom; drag the left edge of the right panel to resize it.</p>
+</main>
+</body>
+</html>
