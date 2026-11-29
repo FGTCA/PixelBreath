@@ -47,9 +47,11 @@ class PixelPad {
 
   /* ---- picture ---- */
   setImage(data, w, h, keepHistory){
+    const same = this.w === w && this.h === h && this.off.width === w && this.off.height === h;
     this.w = w; this.h = h; this.data = new Uint8ClampedArray(data);
-    this.off.width = w; this.off.height = h; this.sel = null; this.float = null;
+    this.sel = null; this.float = null;
     if(!keepHistory){ this.undoStack = []; this.redoStack = []; }
+    if(!same){ this.off.width = w; this.off.height = h; }
     this.layout(); this.draw();
   }
   snapshot(){ return {data: this.data.slice(), w: this.w, h: this.h, sel: this.sel && {...this.sel}}; }
@@ -141,7 +143,11 @@ class PixelPad {
   png(){ this.offCtx.putImageData(new ImageData(this.data.slice(), this.w, this.h), 0, 0); return this.off.toDataURL('image/png'); }
 
   /* ---- view ---- */
-  layout(){ const z = this.zoom; this.cv.width = this.w * z; this.cv.height = this.h * z; this.cv.style.width = this.w * z + 'px'; this.cv.style.height = this.h * z + 'px'; }
+  layout(){                                            // resizing a canvas reallocates it: only when the size really changes (playback swaps frames 15 times a second)
+    const z = this.zoom, W = this.w * z, H = this.h * z;
+    if(this.cv.width !== W || this.cv.height !== H){ this.cv.width = W; this.cv.height = H; }
+    if(this.cv.style.width !== W + 'px' || this.cv.style.height !== H + 'px'){ this.cv.style.width = W + 'px'; this.cv.style.height = H + 'px'; }
+  }
   setZoom(z, cx, cy){
     z = Math.max(1, Math.min(40, Math.round(z))); if(z === this.zoom) return;
     const r = this.cv.getBoundingClientRect();
@@ -158,9 +164,11 @@ class PixelPad {
     this.wrap.scrollLeft = (this.wrap.scrollWidth - this.wrap.clientWidth) / 2; this.wrap.scrollTop = (this.wrap.scrollHeight - this.wrap.clientHeight) / 2;
     this.onChange('zoom');
   }
-  tinted(u){                                           // an onion-skin picture, coloured, as a canvas
-    if(u._cv && u._cv.width === this.w && u._data === u.data) return u._cv;
-    const c = document.createElement('canvas'); c.width = this.w; c.height = this.h;
+  tinted(u, slot){                                     // an onion-skin picture, coloured, as a canvas (one canvas per slot, reused)
+    if(u._cv && u._cv.width === this.w && u._cv.height === this.h && u._data === u.data) return u._cv;
+    const pool = this._tint || (this._tint = []);
+    const c = pool[slot] || (pool[slot] = document.createElement('canvas'));
+    if(c.width !== this.w || c.height !== this.h){ c.width = this.w; c.height = this.h; }
     const d = new Uint8ClampedArray(u.data);
     if(u.tint) for(let i = 0; i < d.length; i += 4) if(d[i + 3]){ const l = (d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / 255; d[i] = u.tint[0] * (0.35 + 0.65 * l); d[i + 1] = u.tint[1] * (0.35 + 0.65 * l); d[i + 2] = u.tint[2] * (0.35 + 0.65 * l); }
     c.getContext('2d').putImageData(new ImageData(d, this.w, this.h), 0, 0);
@@ -170,7 +178,7 @@ class PixelPad {
     const z = this.zoom, ctx = this.ctx, W = this.w * z, H = this.h * z;
     ctx.clearRect(0, 0, W, H); ctx.imageSmoothingEnabled = false;
     if(this.ref && this.refOn){ ctx.save(); ctx.globalAlpha = this.refAlpha; ctx.imageSmoothingEnabled = true; ctx.drawImage(this.ref, 0, 0, W, H); ctx.restore(); }
-    for(const u of this.under){ if(!u || !u.data || u.data.length !== this.w * this.h * 4) continue; ctx.save(); ctx.globalAlpha = u.alpha ?? 0.3; ctx.drawImage(this.tinted(u), 0, 0, W, H); ctx.restore(); }
+    this.under.forEach((u, k)=>{ if(!u || !u.data || u.data.length !== this.w * this.h * 4) return; ctx.save(); ctx.globalAlpha = u.alpha ?? 0.3; ctx.drawImage(this.tinted(u, k), 0, 0, W, H); ctx.restore(); });
     this.offCtx.putImageData(new ImageData(this.data, this.w, this.h), 0, 0);
     ctx.drawImage(this.off, 0, 0, W, H);
     if(this.float){

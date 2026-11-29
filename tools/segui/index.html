@@ -78,6 +78,12 @@
   .tlc .meta .kf.any{display:block;background:var(--fg-3)} .tlc .meta .kf.on{display:block;background:#7cc6ff}
   #tlBar .key .kfk{transform:rotate(45deg);background:#7cc6ff;width:7px;height:7px}
   #poseOpts input[type=number]{width:58px} #poseOpts select{max-width:130px}
+  #pTplMenu{position:fixed;min-width:320px;background:var(--bg-2);padding:4px;z-index:40;clip-path:var(--px);box-shadow:inset 0 0 0 1px var(--line-2),0 14px 36px rgba(0,0,0,.5)}
+  #pTplMenu .menuItem{height:auto;padding:6px 10px;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}
+  #pTplMenu .menuItem span{font-size:12px;color:var(--fg-3)}
+  #pTplMenu .menuItem[disabled]{opacity:.4;cursor:default} #pTplMenu .menuItem[disabled]:hover{background:transparent}
+  #pTplMenu .tplRow{display:flex;gap:16px;align-items:center;padding:4px 10px;white-space:nowrap}
+  #pTplMenu .tplH{padding:6px 10px 4px;display:flex;justify-content:space-between;gap:12px;align-items:baseline}
   .tlc .meta b{font:700 9.5px var(--ui);padding:0 3px;background:var(--bg-4);color:var(--fg-2)} .tlc.h .meta b{background:var(--acc);color:var(--acc-ink)}
   .tlc .meta .n{color:var(--fg)}
   #tlAddMenu{position:absolute;bottom:150px;left:10px;min-width:230px;background:var(--bg-2);padding:4px;z-index:30;clip-path:var(--px);box-shadow:inset 0 0 0 1px var(--line-2),0 14px 36px rgba(0,0,0,.5)}
@@ -251,6 +257,7 @@
   <span id="poseOpts" hidden>
     <b id="pLabel" class="num"></b>
     <label>部件 <select id="pPart" data-noi18n></select></label>
+    <button id="pTpl" class="sm" title="招式模板：一键生成挥砍、突刺、跳跃这类动作的关键帧（武器、整个角色、头发尾巴一起），之后还能接着拖动微调"><i data-i="spark"></i>招式模板</button>
     <label title="转动角度：正数 = 顺时针">角度 <input type="number" id="pA" step="1">°</label>
     <label title="左右移动（像素，正数 = 往右）">x <input type="number" id="pX" step="1"></label>
     <label title="上下移动（像素，正数 = 往下）">y <input type="number" id="pY" step="1"></label>
@@ -265,6 +272,18 @@
   </span>
   <span id="modeHint"></span>
   <label title="在图上显示每个部件的范围"><input type="checkbox" id="showMasks" checked> 部件色块</label>
+</div>
+<div id="pTplMenu" hidden>
+  <div class="tplH"><b>招式模板</b><span class="mut"><span>作用在：</span><b id="pTplOn" data-noi18n></b></span></div>
+  <button class="menuItem" data-tpl="slash"><b>挥砍</b><span>蓄力、停一下 → 一两帧劈下去 → 甩过头再慢慢回正</span></button>
+  <button class="menuItem" data-tpl="thrust"><b>突刺</b><span>往后收 → 猛地刺出去 → 慢慢收回来</span></button>
+  <button class="menuItem" data-tpl="jump"><b>跳跃</b><span>下蹲蓄力 → 起跳 → 落地压一下再站直</span></button>
+  <button class="menuItem" data-tpl="hit"><b>受击</b><span>被打得往后一缩，晃两下再站稳</span></button>
+  <button class="menuItem" data-tpl="idle"><b>待机</b><span>武器轻轻晃，人跟着微微起伏</span></button>
+  <div class="msep"></div>
+  <div class="tplRow"><label title="角色面朝哪边：往哪边冲、往哪边劈">朝向 <select id="pTplDir"><option value="1">朝右</option><option value="-1">朝左</option></select></label><label title="动作有多大：角度和挪动的距离一起放大缩小">幅度 <select id="pTplAmp"><option value="0.6">小</option><option value="1" selected>中</option><option value="1.4">大</option></select></label></div>
+  <label class="tplRow" title="名字里带“发”“刘海”“尾”的物理部件，在出招那一下也加一点反应"><input type="checkbox" id="pTplSec" checked> 头发、尾巴跟着反应</label>
+  <label class="tplRow" id="pTplFrLab" title="模板按 24 帧排的节奏，帧数太少会挤在一起。已有的关键帧会按比例挪到新的帧上"><input type="checkbox" id="pTplFr"> 顺便设成 24 帧 · 15 帧/秒（推荐）</label>
 </div>
 
 <nav id="toolbox">
@@ -1550,7 +1569,7 @@ function pvTick(t){
   if(moved) pvDraw();
 }
 requestAnimationFrame(pvTick);
-function pvPlay(on){ PV.playing = on === undefined ? !PV.playing : on; PV.acc = 0; pvDraw(); }
+function pvPlay(on){ PV.playing = on === undefined ? !PV.playing : on; PV.acc = 0; pvDraw(); if((mode === 'frame' || mode === 'pose') && PV.sheet && PV.px) fpOnion(); }
 function pvStep(d){ if(!PV.n) return; PV.playing = false; PV.i = (PV.i + d + PV.n) % PV.n; pvDraw(); }
 function pvShowOrig(on){ if(PV.orig === on) return; PV.orig = on; pvDraw(); }
 $('pvPlay').onclick = ()=>pvPlay();
@@ -1593,7 +1612,7 @@ async function doPreview(){
   apBusy = true; status('渲染动画…');
   try{ const j = await api('/api/render',{spec:spec(), scale:1});
     pvLoad(j);
-    $('report').textContent = `${j.report.frames} 帧 · ${j.fps} 帧/秒 · 画布 ${j.report.size.join('×')} · 用色 ${j.report.colors_used}/${j.report.palette}`; status('完成');
+    $('report').textContent = `${j.report.frames} 帧 · ${j.fps} 帧/秒 · 画布 ${j.report.size.join('×')} · 用色 ${j.report.colors_used}/${j.report.palette}`; status(status.keep > Date.now() ? status.keepMsg : '完成'); status.keep = 0;      // status.keep: a message worth reading comes back once the preview is done
   }catch(err){ status('出错：'+err.message); }
   apBusy = false; if(apAgain){ apAgain = false; doPreview(); }
 }
@@ -2105,8 +2124,8 @@ function fpLoad(force){
   if(first) fpad.fit();
   fpOnion(); fInfo();
 }
-function fpOnion(){
-  fpad.under = $('fOnion').checked && PV.n > 1 && PV.sheet ? [{data: frameRGBA((PV.i - 1 + PV.n) % PV.n), alpha: .33, tint: [255, 90, 90]},
+function fpOnion(){                              // not while playing: it only flickers, and costs every frame
+  fpad.under = $('fOnion').checked && PV.n > 1 && PV.sheet && !PV.playing ? [{data: frameRGBA((PV.i - 1 + PV.n) % PV.n), alpha: .33, tint: [255, 90, 90]},
     {data: frameRGBA((PV.i + 1) % PV.n), alpha: .33, tint: [90, 150, 255]}] : [];
   fpad.draw();
 }
@@ -2160,9 +2179,9 @@ function tlRender(){
   [...box.children].forEach((cell, k)=>{
     const hand = (PV.kinds || [])[k] === 'h', ms = (PV.durs && PV.durs[k]) || 1000 / PV.fps;
     cell.classList.toggle('h', hand); cell.classList.toggle('now', k === PV.i);
-    cell.style.width = Math.round(Math.max(tw, Math.min(3, ms / (1000 / PV.fps)) * tw)) + 'px';   // a longer frame is a wider cell
-    cell.querySelector('.n').textContent = k + 1; cell.querySelector('b').textContent = hand ? '手绘' : '生成';
-    cell.querySelector('.ms').textContent = Math.round(ms) + 'ms';
+    { const w = Math.round(Math.max(tw, Math.min(3, ms / (1000 / PV.fps)) * tw)) + 'px'; if(cell.style.width !== w) cell.style.width = w; }   // a longer frame is a wider cell
+    const tx = (q, v)=>{ const el = cell.querySelector(q); if(el.textContent !== v && el.textContent !== PB.t(v)) el.textContent = v; };      // unchanged text (or its English) is not touched: playback calls this 15 times a second
+    tx('.n', String(k + 1)); tx('b', hand ? '手绘' : '生成'); tx('.ms', Math.round(ms) + 'ms');
     { const g = genOf(k), sp_ = pPart(), kf = cell.querySelector('.kf');
       kf.className = 'kf' + (hand ? '' : sp_ && pKeyAt(sp_, g) ? ' on' : (parts.some(q=>posable(q) && pKeyAt(q, g)) || pKeyAt(ROOTP, g)) ? ' any' : '');
       kf.title = kf.className === 'kf' ? '' : '关键帧'; }
@@ -2508,6 +2527,122 @@ $('pFollow').addEventListener('change', ()=>{ const p = pPart(); if(!p) return; 
 $('tlMs').closest('label').classList.add('fonly');
 $('m_pose').onclick = ()=>setMode(mode === 'pose' ? 'cut' : 'pose');
 
+/* ---- motion templates: a whole move (weapon, the whole character, hair and tail) as keys, in one click ----
+   Written for 24 frames (the slash is the promo's): f is scaled to the frames there are. a: degrees (+ = clockwise),
+   x / y: pixels on a figure about 144 px tall (scaled to this one). Facing left: x changes sign. Which way a part turns
+   depends on where it points (tplSign), so the blow always lands forward whether the weapon hangs down or is raised.
+   An empty track clears that role's keys, so one template never leaves another's keys behind. */
+const TPL_N = 24, TPL_FR = [24, 15];
+const TPL = {
+  slash: {name: '挥砍', need: true, follow: 1.2,
+    main: [{f: 0, e: 'ease'}, {f: 7, a: 80, e: 'hold'}, {f: 10, a: 80, e: 'linear'}, {f: 12, a: -18, e: 'ease'}, {f: 15, a: -6, e: 'ease'}, {f: 19}],
+    root: [{f: 0, e: 'ease'}, {f: 5, x: -1, y: 2, e: 'hold'}, {f: 10, x: -1, y: 2, e: 'linear'}, {f: 12, x: 3, y: 1, e: 'linear'}, {f: 13, x: 3, e: 'ease'}, {f: 14, x: 2, y: -1, e: 'ease'}, {f: 17}],
+    tail: [{f: 0, e: 'ease'}, {f: 7, a: 10, e: 'hold'}, {f: 10, a: 10, e: 'linear'}, {f: 12, a: -20, e: 'ease'}, {f: 18}],
+    hair: [{f: 0, e: 'ease'}, {f: 10, e: 'linear'}, {f: 12, a: 5, e: 'ease'}, {f: 17}]},
+  thrust: {name: '突刺', need: true, follow: 1.2,
+    main: [{f: 0, e: 'ease'}, {f: 6, a: -12, x: -3, e: 'hold'}, {f: 9, a: -12, x: -3, e: 'linear'}, {f: 11, x: 7, e: 'ease'}, {f: 15, x: 5, e: 'ease'}, {f: 20}],
+    root: [{f: 0, e: 'ease'}, {f: 6, x: -2, y: 1, e: 'hold'}, {f: 9, x: -2, y: 1, e: 'linear'}, {f: 11, x: 4, e: 'ease'}, {f: 16, x: 1, e: 'ease'}, {f: 20}],
+    tail: [{f: 0, e: 'ease'}, {f: 6, a: 8, e: 'hold'}, {f: 9, a: 8, e: 'linear'}, {f: 11, a: -15, e: 'ease'}, {f: 17}],
+    hair: [{f: 0, e: 'ease'}, {f: 9, e: 'linear'}, {f: 11, a: 5, e: 'ease'}, {f: 16}]},
+  jump: {name: '跳跃',                         // the hair and tail trail the jump by their physics already
+    main: [{f: 0, e: 'ease'}, {f: 4, a: 10, e: 'linear'}, {f: 7, a: -15, e: 'ease'}, {f: 14, a: -5, e: 'linear'}, {f: 16, a: 12, e: 'ease'}, {f: 20}],
+    root: [{f: 0, e: 'ease'}, {f: 4, y: 3, e: 'linear'}, {f: 7, y: -9, e: 'ease'}, {f: 10, y: -11, e: 'ease'}, {f: 14, y: -4, e: 'linear'}, {f: 16, y: 2, e: 'ease'}, {f: 20}],
+    tail: [], hair: []},
+  hit: {name: '受击',
+    main: [{f: 0, e: 'hold'}, {f: 3, e: 'linear'}, {f: 4, a: -25, e: 'ease'}, {f: 9, a: 6, e: 'ease'}, {f: 14}],
+    root: [{f: 0, e: 'hold'}, {f: 3, e: 'linear'}, {f: 4, x: -4, y: -1, e: 'ease'}, {f: 8, x: -3, y: 1, e: 'ease'}, {f: 15}],
+    tail: [{f: 0, e: 'hold'}, {f: 3, e: 'linear'}, {f: 4, a: 12, e: 'ease'}, {f: 10}],
+    hair: [{f: 0, e: 'hold'}, {f: 3, e: 'linear'}, {f: 4, a: 8, e: 'ease'}, {f: 10}]},
+  idle: {name: '待机',
+    main: [{f: 0, e: 'ease'}, {f: 12, a: 4, e: 'ease'}],
+    root: [{f: 0, e: 'ease'}, {f: 12, y: 1, e: 'ease'}],
+    tail: [], hair: []}
+};
+const TPL_WEAPON = /武器|兵器|剑|刀|枪|斧|锤|杖|弓|镰|weapon|sword|blade|axe|spear|lance|staff|bow|hammer|scythe/i;
+function tplMain(){                               // what the template moves: the part chosen, or the one named like a weapon
+  if(!pRoot && posable(parts[cur])) return parts[cur];
+  return parts.find(p=>posable(p) && TPL_WEAPON.test(p.name)) || null;
+}
+function tplRole(p){
+  if(!posable(p) || p.motion.type !== 'phys') return null;
+  if(/尾|tail/i.test(p.name)) return 'tail';
+  if(/发|刘海|鬓|hair|bang|fringe/i.test(p.name)) return 'hair';
+  return null;
+}
+function alphaBox(){                              // the drawing's bounding box in sprite pixels: [x0, y0, x1, y1] (x1 < 0: empty)
+  if(!alphaData) return [0, 0, -1, -1];
+  if(!alphaBox.box || alphaBox.of !== alphaData){ let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+    for(let y = 0; y < img.height; y++) for(let x = 0; x < img.width; x++) if(alphaData[(y * img.width + x) * 4 + 3]){ x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    alphaBox.box = [x0, y0, x1, y1]; alphaBox.of = alphaData; }
+  return alphaBox.box;
+}
+function tplSign(p, dir, role){                   // the sign of the template's angles for this part, facing dir
+  /* The tracks are written for the promo's figure facing right: the weapon and the hair hang down from their pivots,
+     the tail points up. Turning by a negative angle moves the far end by (vy, -vx), a positive one by (-vy, vx): the
+     weapon's blow (negative) should go forward and down, (dir, 1); on the blow the hair (positive) and the tail
+     (negative) are flung back, (-dir, 0). */
+  const pv = p.isRoot ? null : pPivot(p); if(!pv || !p.mask.length) return dir;
+  const far = pFar(p, pv), vx = far[0] - pv[0], vy = far[1] - pv[1];
+  const d = role === 'main' ? vy * dir - vx : role === 'tail' ? -vy * dir : vy * dir;
+  return Math.abs(d) < .5 ? dir : Math.sign(d);
+}
+function tplKeys(track, n, sgn, dir, amp, size, moves){ // the template's keys on n frames; moves: x / y kept (the part itself, the whole character)
+  const m = new Map();
+  track.forEach(k=>{
+    const o = {f: Math.round(k.f * n / TPL_N) % n};
+    if(k.a) o.a = Math.round(k.a * amp * sgn * 10) / 10;
+    if(moves && k.x){ const v = Math.round(k.x * size * amp) * dir; if(v) o.x = v; }
+    if(moves && k.y){ const v = Math.round(k.y * size * amp); if(v) o.y = v; }
+    if(k.e) o.e = k.e;
+    m.set(o.f, o);
+  });
+  return [...m.values()].sort((a, b)=>a.f - b.f);
+}
+function tplMenuFill(){
+  const main = tplMain();
+  $('pTplOn').textContent = main ? main.name : PB.t('没选武器（只有跳跃、受击、待机能用）');
+  $('pTplMenu').querySelectorAll('[data-tpl]').forEach(b=>{ b.disabled = !!TPL[b.dataset.tpl].need && !main; });
+  const same = genN() === TPL_FR[0] && +$('fps').value === TPL_FR[1];
+  $('pTplFrLab').hidden = same;
+  $('pTplFr').disabled = !!timeline;               // a timeline of its own: its frames are not ours to stretch
+  if(!same) $('pTplFr').checked = !timeline && genN() < 16;
+}
+async function tplApply(id){
+  const T = TPL[id], main = tplMain();
+  if(!PV.sheet){ status('预览还没生成好，稍等一下'); return; }
+  if(T.need && !main){ status('先在部件下拉框里选中武器（或手臂），再用这个模板'); PXI.sfx('err'); return; }
+  const dir = +$('pTplDir').value || 1, amp = +$('pTplAmp').value || 1;
+  const box = alphaBox(), size = Math.max(.4, Math.min(3, (box[2] >= 0 ? box[3] - box[1] + 1 : img.height) / 144));
+  const jobs = [];                                 // [part, track, moves, role]
+  if(main && T.main) jobs.push([main, T.main, true, 'main']);
+  jobs.push([ROOTP, T.root, true, 'root']);
+  if($('pTplSec').checked) parts.forEach(p=>{ if(p === main) return; const r = tplRole(p); if(r && T[r]) jobs.push([p, T[r], false, r]); });
+  const had = jobs.filter(([p])=>poseKeys(p).length).map(([p])=>p.isRoot ? PB.t('整个角色') : p.name);
+  if(had.length && !await ask(PB.t('会替换这些部件现有的关键帧：{0}\n\n（可以用 Ctrl+Z 撤销）', had.join(PB.lang === 'en' ? ', ' : '、')), '替换', '取消')) return;
+  if($('pTplFr').checked && !$('pTplFrLab').hidden && !timeline){
+    const n0 = genN(), n1 = TPL_FR[0];
+    if(n1 !== n0) parts.forEach(p=>{ if(p.keys && p.keys.length && !jobs.some(j=>j[0] === p)) p.keys = poseKeys(p).map(k=>({...k, f: Math.round(k.f * n1 / n0) % n1})); });
+    $('frames').value = n1; $('fps').value = TPL_FR[1];
+  }
+  const n = genN();
+  jobs.forEach(([p, track, moves, role])=>{ p.keys = track.length ? tplKeys(track, n, tplSign(p, dir, role), dir, amp, size, moves) : []; });
+  if(T.follow && main && main.motion.type === 'phys' && main.follow == null) main.follow = T.follow;
+  $('pTplMenu').hidden = true; pPending = null; PXI.sfx('done'); pChanged();
+  const need = pNeedRoom(); if(need) await roomChange(roomV() + Math.ceil((need + 2) / 8) * 8);
+  const who = jobs.filter(([, t])=>t.length).map(([p])=>p.isRoot ? PB.t('整个角色') : p.name).join(PB.lang === 'en' ? ', ' : '、');
+  status.keepMsg = PB.t('「{0}」：给 {1} 加上了关键帧。播放看看，哪里不顺手就在那一帧上拖动微调', PB.t(T.name), who) + (need ? PB.t('（画布已自动外扩）') : '');
+  status.keep = Date.now() + 60000; status(status.keepMsg);
+}
+$('pTpl').onclick = e=>{
+  e.stopPropagation(); const m = $('pTplMenu');
+  if(!m.hidden){ m.hidden = true; return; }
+  tplMenuFill(); m.hidden = false;
+  const r = $('pTpl').getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = (r.bottom + 4) + 'px';
+};
+addEventListener('pointerdown', e=>{ if(!e.target.closest('#pTplMenu') && !e.target.closest('#pTpl')) $('pTplMenu').hidden = true; });
+$('pTplMenu').addEventListener('click', e=>{ const b = e.target.closest('[data-tpl]'); if(b && !b.disabled) tplApply(b.dataset.tpl); });
+
 /* ---- room: empty pixels around the drawing in every frame, so posed parts can reach past it ---- */
 function roomV(){ return +$('room').value || 0; }
 function roomSet(v){
@@ -2544,10 +2679,7 @@ function pNeedRoom(){                             // how far posed parts reach p
       for(let i = 0; i < px.length; i += step){ const r = pl.f([px[i].x, px[i].y], px[i].j); need = Math.max(need, -r[0], -r[1], r[0] + 1 - W, r[1] + 1 - H); } });
   });
   if(rootKeys.length && alphaData){                 // the whole drawing, moved by the whole character's keys
-    if(!pNeedRoom.box || pNeedRoom.boxOf !== alphaData){ let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
-      for(let y = 0; y < img.height; y++) for(let x = 0; x < img.width; x++) if(alphaData[(y * img.width + x) * 4 + 3]){ x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-      pNeedRoom.box = [x0, y0, x1, y1]; pNeedRoom.boxOf = alphaData; }
-    const [x0, y0, x1, y1] = pNeedRoom.box, m = PV.margin;
+    const [x0, y0, x1, y1] = alphaBox(), m = PV.margin;
     if(x1 >= 0) poseKeys(ROOTP).forEach(k=>{ const r = pR(k.f); need = Math.max(need, -(x0 + m + r[0]), -(y0 + m + r[1]), x1 + m + r[0] + 1 - W, y1 + m + r[1] + 1 - H); });
   }
   return need > 0.5 ? Math.ceil(need) : 0;
