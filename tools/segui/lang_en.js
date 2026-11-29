@@ -502,7 +502,7 @@ window.PB_EN = {
 "摆动": "Swing",
 "摆姿": "Pose",
 "摆姿 / 关键帧：在某一帧上拖动部件摆出姿势，帧和帧之间自动补间，头发、尾巴会跟着甩": "Pose & keyframes: drag parts on a frame to pose them; the frames in between are tweened, and hair and tails swing along",
-"摆姿 / 关键帧：在某一帧上拖动部件摆出姿势，这一帧就记下一个关键帧；拖骨骼上的蓝色方块 = 在那个关节弯曲（头发、尾巴这类软的部件）；关键帧之间自动补间（平滑、匀速或定格）。物理部件（头发、尾巴、裙摆）会跟着摆出来的动作慢半拍、甩过头再回来，强弱用“跟随”调。分段的部件（属性里设了“上一段”的）会跟着上一段的姿势一起动。": "Pose & keyframes: drag a part on a frame to pose it, and that frame gets a key. Drag a blue square on the bone to bend at that joint (soft parts such as hair and tails). Between keys the pose is tweened (smooth, linear or hold). Physics parts (hair, tails, skirts) trail behind the posed motion, overshoot and swing back; “Follow” sets how much. A segment with a “Parent segment” set in Properties goes along with its parent's pose.",
+"摆姿 / 关键帧：在某一帧上拖动部件摆出姿势，这一帧就记下一个关键帧；部件下拉框里的“整个角色（重心）”可以让整个人挪动（蓄力时下沉、出招时前冲）；拖骨骼上的蓝色方块 = 在那个关节弯曲（头发、尾巴这类软的部件）；关键帧之间自动补间（平滑、匀速或定格）。物理部件（头发、尾巴、裙摆）会跟着摆出来的动作慢半拍、甩过头再回来，强弱用“跟随”调。分段的部件（属性里设了“上一段”的）会跟着上一段的姿势一起动。": "Pose & keyframes: drag a part on a frame to pose it, and that frame gets a key. “Whole character (weight)” in the part list moves the whole figure (sinking back before a blow, lunging into it). Drag a blue square on the bone to bend at that joint (soft parts such as hair and tails). Between keys the pose is tweened (smooth, linear or hold). Physics parts (hair, tails, skirts) trail behind the posed motion, overshoot and swing back; “Follow” sets how much. A segment with a “Parent segment” set in Properties goes along with its parent's pose.",
 "撤销 / 重做（所有修改）": "Undo / redo (any change)",
 "撤销（Ctrl+Z）": "Undo (Ctrl+Z)",
 "撤销（Ctrl+Z）：任何修改都能撤销": "Undo (Ctrl+Z): any change can be undone",
@@ -932,5 +932,8 @@ window.PB_EN = {
 "，另一只眼睛也画一条": ", draw one for the other eye too",
 "，精灵表 PNG + JSON": ", sprite sheet PNG + JSON",
 "；先点右上角“＋ 新部件”，再用魔棒点色块": "; click “＋ New” at the top right first, then click patches with the magic wand",
-"；找到以前保存的 {0} 个部件，已载入": "; found {0} saved parts and loaded them"
+"；找到以前保存的 {0} 个部件，已载入": "; found {0} saved parts and loaded them",
+"整个角色": "Whole character",
+"整个角色（重心）": "Whole character (weight)",
+"整个角色：在图上随便拖，整个人挪动（蓄力下沉、出招前冲），头发、尾巴会慢半拍跟上": "Whole character: drag anywhere on the picture to move the whole figure (sink back to wind up, lunge to strike); hair and tails trail half a beat behind"
 };

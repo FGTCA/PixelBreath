@@ -371,7 +371,7 @@ class H(BaseHTTPRequestHandler):
                 for key, st in motion_presets.STYLES.items():
                     sp2 = dict(spec, frames=st["frames"], fps=st["fps"], sway=st["sway"], blink_period=st["blink"],
                                bob=dict(spec.get("bob", {}), amp=st["bob_amp"]), style={"amp": st["amp"], "soft": st["soft"]},
-                               frame_edits=None)
+                               frame_edits=None, root_keys=None)
                     grids, pal = sprite_rig.render_frames(sp2)
                     ims = [sprite_rig.grid_to_p(g, pal, 1, (58, 60, 78)) for g in grids]
                     buf = io.BytesIO()
@@ -407,7 +407,7 @@ class H(BaseHTTPRequestHandler):
                         if p.get("keys"):                         # the tiles show the motion style, not the poses
                             p = dict(p, keys=None)
                         parts.append(p)
-                    grids, pal = sprite_rig.render_frames(dict(spec, parts=parts, frames=8, frame_edits=None))
+                    grids, pal = sprite_rig.render_frames(dict(spec, parts=parts, frames=8, frame_edits=None, root_keys=None))
                     h, w = grids[0].shape
                     cx0, cx1, cy0, cy1 = max(0, x0 + M), min(w, x1 + M + 1), max(0, y0 + M), min(h, y1 + M + 1)
                     k = max(1, min(6, box // max(1, cx1 - cx0), box // max(1, cy1 - cy0)))

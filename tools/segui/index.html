@@ -1037,7 +1037,7 @@ const TOOL_INFO = {
   bob:['breath','呼吸线','点一行 = 呼吸分界线','点图上的一行，作为呼吸起伏的分界线（这一行以上的会轻轻上下）。点完自动回到魔棒。'],
   lid:['pencil','闭眼线','顺着一只眼睛拖一条弧线 · 每只眼睛一条 · 重画会替换','闭眼线：自动算出来的闭眼不顺眼时（斜着的眼睛、特殊画风），按住鼠标顺着每只眼睛拖一条弧线。闭眼那一帧眼皮就落在这条线上，半闭时落在一半的位置。画错了就重画一条，会替换掉同一只眼睛上的旧线。'],
   frame:['image','逐帧','在这一帧上画 · , . 换帧 · 下面的时间轴：加帧、转手绘、停留时间','逐帧：在动画的某一帧上直接画，只影响这一帧。下面的时间轴是播放顺序：灰色的生成帧由物理自动算，琥珀色的手绘帧是固定的画；可以加帧、复制、删除、挪动、转成手绘，并给每一帧设停留时间。'],
-  pose:['pose','摆姿','拖部件 = 转动（R）/ 移动（V）· 拖骨骼上的方块 = 弯曲 · , . 换帧','摆姿 / 关键帧：在某一帧上拖动部件摆出姿势，这一帧就记下一个关键帧；拖骨骼上的蓝色方块 = 在那个关节弯曲（头发、尾巴这类软的部件）；关键帧之间自动补间（平滑、匀速或定格）。物理部件（头发、尾巴、裙摆）会跟着摆出来的动作慢半拍、甩过头再回来，强弱用“跟随”调。分段的部件（属性里设了“上一段”的）会跟着上一段的姿势一起动。'],
+  pose:['pose','摆姿','拖部件 = 转动（R）/ 移动（V）· 拖骨骼上的方块 = 弯曲 · , . 换帧','摆姿 / 关键帧：在某一帧上拖动部件摆出姿势，这一帧就记下一个关键帧；部件下拉框里的“整个角色（重心）”可以让整个人挪动（蓄力时下沉、出招时前冲）；拖骨骼上的蓝色方块 = 在那个关节弯曲（头发、尾巴这类软的部件）；关键帧之间自动补间（平滑、匀速或定格）。物理部件（头发、尾巴、裙摆）会跟着摆出来的动作慢半拍、甩过头再回来，强弱用“跟随”调。分段的部件（属性里设了“上一段”的）会跟着上一段的姿势一起动。'],
   layer:['fill','修补','给部件补画、移动、拉伸 · 在右侧选图层','修补图层：给部件补画、移动、拉伸。在右侧列表里选要改的图层（「身体」是抠走部件后剩下的底图）。'],
 };
 function modeHint(){
@@ -1360,6 +1360,7 @@ function renderMotion(){
 }
 $('tiles').addEventListener('click',e=>{ const t = e.target.closest('.tile'); if(!t || cur < 0) return; chooseAlgo(parts[cur], t.dataset.k); });
 function encPx(a, skip){ const W = img.width, o = []; for(let i=0;i<a.length;i++) if(a[i] !== skip) o.push([i%W, (i/W)|0, a[i]]); return o; }
+var rootKeys = [];                                 // the whole character's keys (pose mode, "整个角色"): x / y only
 function spec(){
   refreshArrows();
   return {sprite:spritePath, frames:+$('frames').value, fps:+$('fps').value, sway:+$('sway').value, room: roomV() || undefined,
@@ -1375,6 +1376,7 @@ function spec(){
       lids: (p.motion.type === 'blink' && p.lids && p.lids.length) ? p.lids : undefined,
       keys: p.keys && p.keys.length ? p.keys : undefined, follow: p.follow != null && p.follow !== 1 ? p.follow : undefined, segs: p.segs && p.segs !== 3 ? p.segs : undefined})),
     timeline: timeline || undefined,
+    root_keys: rootKeys.length ? rootKeys : undefined,
     frame_edits: encFrames()};
 }
 
@@ -1968,6 +1970,7 @@ function applySpec(sp){
   frameEdits = {};
   if(sp.frame_edits) for(const [i, list] of Object.entries(sp.frame_edits)){ const W = fW(); frameEdits[i] = new Map(list.map(([x,y,c])=>[y*W+x, c])); }
   timeline = Array.isArray(sp.timeline) && sp.timeline.length ? sp.timeline.map(e=>({...e})) : null;
+  rootKeys = Array.isArray(sp.root_keys) ? sp.root_keys.map(k=>({...k})) : [];
 }
 addEventListener('keydown', e=>{
   if(!(e.ctrlKey || e.metaKey)) return; const k = e.key.toLowerCase(); if(k !== 'z' && k !== 'y') return;
@@ -2161,7 +2164,7 @@ function tlRender(){
     cell.querySelector('.n').textContent = k + 1; cell.querySelector('b').textContent = hand ? '手绘' : '生成';
     cell.querySelector('.ms').textContent = Math.round(ms) + 'ms';
     { const g = genOf(k), sp_ = pPart(), kf = cell.querySelector('.kf');
-      kf.className = 'kf' + (hand ? '' : sp_ && pKeyAt(sp_, g) ? ' on' : parts.some(q=>posable(q) && pKeyAt(q, g)) ? ' any' : '');
+      kf.className = 'kf' + (hand ? '' : sp_ && pKeyAt(sp_, g) ? ' on' : (parts.some(q=>posable(q) && pKeyAt(q, g)) || pKeyAt(ROOTP, g)) ? ' any' : '');
       kf.title = kf.className === 'kf' ? '' : '关键帧'; }
   });
   const cur = timeline && timeline[PV.i], hand = (PV.kinds || [])[PV.i] === 'h';
@@ -2211,8 +2214,19 @@ $('m_frame').onclick = ()=>setMode(mode === 'frame' ? 'cut' : 'frame');
    ===================================================================================== */
 const POSABLE = ['swing', 'none', 'track', 'wave', 'phys'];
 var pDrag = null, pPending = null, pToolV = 'rot';   // var: setMode() may run before this line
+/* "整个角色": the whole character as one more thing to pose. It only moves (whole pixels): the weight shifting back before a
+   blow, the lunge into it. Its keys are rootKeys (spec.root_keys); the engine moves every frame by them and the physics
+   parts trail behind the move. Everything drawn over a frame (handles, hit tests) is moved by the same offset (pR). */
+var pRoot = false;
+const ROOTP = {isRoot: true, mask: [], motion: {type: 'root'}, get name(){ return PB.t('整个角色'); },
+  get keys(){ return rootKeys; }, set keys(v){ rootKeys = v; }};
+function pR(f){                                   // the whole character's offset on generated frame f (default: this one)
+  if(!rootKeys.length) return [0, 0];
+  const v = poseAt(poseKeys(ROOTP), f == null ? pFrame() : f, genN()); return [Math.round(v[1]), Math.round(v[2])];
+}
+function pRootCentre(){ return [img.width / 2 + PV.margin, img.height / 2 + PV.margin]; }
 function posable(p){ return !!p && POSABLE.includes(p.motion.type) && (p.mask.length > 0 || hasPx(p)); }
-function pPart(){ const p = parts[cur]; return posable(p) ? p : null; }
+function pPart(){ if(pRoot) return ROOTP; const p = parts[cur]; return posable(p) ? p : null; }
 function pFrame(){ return genOf(PV.i); }
 function pHand(){ return (PV.kinds || [])[PV.i] === 'h'; }
 function poseKeys(p){
@@ -2255,7 +2269,7 @@ function pHasPx(p, sx, sy){
   return p._ms.has(k);
 }
 function pSegs(p){ return Math.max(2, Math.min(6, +p.segs || 3)); }
-function pBone(p){ return PV.bones && PV.bones[p.name] ? PV.bones[p.name] : null; }
+function pBone(p){ return !p.isRoot && PV.bones && PV.bones[p.name] ? PV.bones[p.name] : null; }
 function bendsAt(keys, f, n, segs){                // the same tween as the engine (sprite_rig.bends_at)
   const nb = Math.max(0, segs - 1), val = k=>{ const b = (k.b || []).slice(0, nb).map(v=>+v || 0); while(b.length < nb) b.push(0); return b; };
   if(!keys.length || !nb) return new Array(nb).fill(0);
@@ -2295,7 +2309,8 @@ function pPixels(p){                               // the part's own pixels in f
   });
   p._pxs = out; p._pxsSig = sig; return out;
 }
-function pPlace(p, a, x, y, b){                    // where the pose puts things: f([px, py], segment) -> [px, py]
+function pPlace(p, a, x, y, b, fr){                // where the pose puts things: f([px, py], segment) -> [px, py]
+  { const r = pR(fr); x += r[0]; y += r[1]; }       // fr: the generated frame (default: this one)        // on top of the whole character's move on that frame
   const bone = pBone(p);
   if(bone && b && b.some(v=>v)){
     const {Q, phi} = pPosed(bone, pFine(a, b, bone.length - 1));
@@ -2318,14 +2333,35 @@ function pHit(pt){                                 // the posable part under the
 }
 function pJoints(p, pose){                         // the handles: [{k, at}] k = 1..segs (end of segment k), in frame pixels
   const bone = pBone(p), [a, x, y, b] = pose;
-  if(!bone){ const pv = pPivot(p), far = pFar(p, pv), v = pRot([far[0] - pv[0], far[1] - pv[1]], a); return [{k: 1, at: [pv[0] + v[0] + x, pv[1] + v[1] + y]}]; }
+  if(!bone){ const pv = pPivot(p), far = pFar(p, pv), v = pRot([far[0] - pv[0], far[1] - pv[1]], a), r = pR(); return [{k: 1, at: [pv[0] + v[0] + x + r[0], pv[1] + v[1] + y + r[1]]}]; }
   const Q = pPlace(p, a, x, y, b).Q, sub = PV.sub || 3, out = [];
   for(let k = 1; k <= pSegs(p); k++) out.push({k, at: Q[Math.min(Q.length - 1, k * sub)]});
   return out;
 }
+function pRootOverlay(ctx, z){                     // the whole character: a cross at its middle, where this frame puts it
+  const shown = pDrag && pDrag.moved ? pDrag.now : (pPending && pPending.p === ROOTP ? pPending.now : null);
+  const r = shown ? [shown[1], shown[2]] : pR(), c0 = pRootCentre(), X = (c0[0] + r[0]) * z, Y = (c0[1] + r[1]) * z;
+  ctx.save();
+  if(shown && pDrag){                              // until the engine has drawn it: where it was, and where it goes
+    const r0 = pR(), X0 = (c0[0] + r0[0]) * z, Y0 = (c0[1] + r0[1]) * z;
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(124,198,255,.8)'; ctx.lineWidth = 2;
+    ctx.strokeRect((PV.margin + r0[0]) * z, (PV.margin + r0[1]) * z, img.width * z, img.height * z);
+    ctx.setLineDash([]); ctx.strokeStyle = '#7cc6ff'; ctx.strokeRect((PV.margin + r[0]) * z, (PV.margin + r[1]) * z, img.width * z, img.height * z);
+    ctx.beginPath(); ctx.moveTo(X0, Y0); ctx.lineTo(X, Y); ctx.stroke();
+  }
+  [['#0d0e12', 5], ['#7cc6ff', 2]].forEach(([c, w])=>{ ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath();
+    ctx.moveTo(X - 14, Y); ctx.lineTo(X + 14, Y); ctx.moveTo(X, Y - 14); ctx.lineTo(X, Y + 14); ctx.stroke(); });
+  ctx.beginPath(); ctx.arc(X, Y, 6, 0, Math.PI * 2); ctx.fillStyle = '#0d0e12'; ctx.fill();
+  ctx.beginPath(); ctx.arc(X, Y, 4, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
+  const t = 'x ' + r[0] + '  y ' + r[1];
+  ctx.font = '600 12px ' + getComputedStyle(document.body).fontFamily; const w = ctx.measureText(t).width + 10;
+  ctx.fillStyle = 'rgba(13,14,18,.85)'; ctx.fillRect(X + 12, Y - 28, w, 18); ctx.fillStyle = '#fff'; ctx.fillText(t, X + 17, Y - 15);
+  ctx.restore();
+}
 function pOverlay(ctx, z){
   if(mode !== 'pose') return;
   const p = pPart(); if(!p || pHand()) return;
+  if(p.isRoot){ pRootOverlay(ctx, z); return; }
   const pv = pPivot(p); if(!pv) return;
   const shown = pDrag && pDrag.moved ? pDrag : (pPending && pPending.p === p ? pPending : null);
   const pose = shown ? shown.now : pPoseFull(p), [a, x, y, b] = pose, pl = pPlace(p, a, x, y, b);
@@ -2335,7 +2371,7 @@ function pOverlay(ctx, z){
     for(const q of pPixels(p)){ const r = pl.f([q.x, q.y], q.j); ctx.fillStyle = q.c; ctx.fillRect(Math.round(r[0] * z), Math.round(r[1] * z), Math.ceil(z) + 1, Math.ceil(z) + 1); }
     ctx.globalAlpha = 1;
   }
-  const bone = pBone(p), root = [(pv[0] + .5 + x) * z, (pv[1] + .5 + y) * z];
+  const bone = pBone(p), rr = pR(), root = [(pv[0] + .5 + x + rr[0]) * z, (pv[1] + .5 + y + rr[1]) * z];
   const line = bone ? pl.Q.map(q=>[(q[0] + .5) * z, (q[1] + .5) * z]) : [root, ...pJoints(p, pose).map(h=>[(h.at[0] + .5) * z, (h.at[1] + .5) * z])];
   ctx.lineCap = ctx.lineJoin = 'round';
   [['rgba(0,0,0,.75)', 5], ['#7cc6ff', 2]].forEach(([c, w])=>{ ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); line.forEach((q, i)=>i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.stroke(); });
@@ -2354,7 +2390,7 @@ function pOverlay(ctx, z){
 }
 var pHover = 0;
 function pHandleAt(pt){                            // the joint handle under the mouse (k), or 0
-  const p = pPart(); if(!p || pHand()) return 0;
+  const p = pPart(); if(!p || pHand() || p.isRoot) return 0;
   const r = 9 / fpad.zoom; let best = 0, bd = r;
   pJoints(p, pPoseFull(p)).forEach(h=>{ const d = Math.hypot(pt[0] - h.at[0] - .5, pt[1] - h.at[1] - .5); if(d <= bd){ bd = d; best = h.k; } });
   return best;
@@ -2365,11 +2401,16 @@ fpad.custom = {
   down(pt, e){
     if(pHand()){ status('这是手绘帧：摆姿只对生成帧有效（时间轴上灰色的帧）'); PXI.sfx('err'); return false; }
     if(!PV.sheet){ status('预览还没生成好，稍等一下'); return false; }
+    if(pRoot){                                     // the whole character: a drag anywhere moves it
+      const base = pPoseFull(ROOTP);
+      pDrag = {p: ROOTP, pt, base, c: pRootCentre(), now: [0, base[1], base[2], base[3].slice()], moved: false, tool: 'move', joint: 0, last: 0, acc: 0};
+      return;
+    }
     let joint = pHandleAt(pt);
     if(!joint){ const hit = pHit(pt); if(hit >= 0 && hit !== cur) selectPart(hit); }
     const p = pPart(); if(!p){ status('点一下要摆的部件（头发、尾巴、武器……）'); PXI.sfx('err'); return false; }
-    const base = pPoseFull(p), pv = pPivot(p);
-    let c = [pv[0] + base[1], pv[1] + base[2]];             // what the drag turns about: the root, or the joint before the handle
+    const base = pPoseFull(p), pv = pPivot(p), rr = pR();
+    let c = [pv[0] + base[1] + rr[0], pv[1] + base[2] + rr[1]];     // what the drag turns about: the root, or the joint before the handle
     if(joint > 1){ const js = pJoints(p, base); c = js[joint - 2].at; }
     const tool = joint ? 'rot' : pToolV;
     const a0 = Math.atan2(pt[1] - c[1] - .5, pt[0] - c[0] - .5);
@@ -2398,6 +2439,7 @@ function pChanged(){
 function pSetKey(p, v){
   if(pHand()) return;
   const f = pFrame(), first = !poseKeys(p).length;
+  if(p.isRoot) v = {...v, a: 0, b: null};         // the whole character only moves
   p.keys = poseKeys(p);
   if(first && f !== 0) p.keys.push({f: 0});        // the first pose: the loop starts from the drawn pose
   let k = p.keys.find(q=>q.f === f);
@@ -2422,11 +2464,12 @@ function pInfo(){
   if(mode !== 'pose') return;
   const p = pPart(), hand = pHand(), f = pFrame(), n = genN();
   $('pLabel').textContent = PV.n ? '第 ' + (PV.i + 1) + ' / ' + PV.n + ' 帧' : '';
-  const sel = $('pPart'), opts = parts.map((q, i)=>posable(q) ? '<option value="' + i + '">' + esc(q.name) + '</option>' : '').join('');
-  if(sel._opts !== opts){ sel.innerHTML = opts || '<option value="-1">（没有能摆的部件）</option>'; sel._opts = opts; }
-  sel.value = p ? String(cur) : (sel.options[0] ? sel.options[0].value : '-1');
+  const sel = $('pPart'), opts = '<option value="root">' + esc(PB.t('整个角色（重心）')) + '</option>' + parts.map((q, i)=>posable(q) ? '<option value="' + i + '">' + esc(q.name) + '</option>' : '').join('');
+  if(sel._opts !== opts){ sel.innerHTML = opts; sel._opts = opts; }
+  sel.value = pRoot ? 'root' : p ? String(cur) : (sel.options[1] ? sel.options[1].value : 'root');
   const k = p && !hand ? pKeyAt(p, f) : null, ed = !p || hand;
   ['pA', 'pX', 'pY', 'pEase', 'pKey'].forEach(id=>{ $(id).disabled = ed; });
+  if(p && p.isRoot) $('pA').disabled = true;       // the whole character does not turn
   $('pDel').disabled = !k; $('pClear').disabled = !p || !poseKeys(p).length;
   if(p && !hand && !pDrag && ![$('pA'), $('pX'), $('pY')].includes(document.activeElement)) pShowVals(pPoseNow(p));
   if(k) $('pEase').value = k.e || 'ease';
@@ -2438,6 +2481,7 @@ function pInfo(){
   { const need = pNeedRoom(); $('pRoom').hidden = !need; if(need) $('pRoom').textContent = PB.t('画布不够大：加大 {0} 像素', Math.ceil((need + 2) / 8) * 8); }
   const ks = p ? poseKeys(p) : [];
   $('pInfo').textContent = hand ? '手绘帧：摆姿只对生成帧有效' : !p ? '点一下图上的部件（头发、尾巴、武器……）开始摆' :
+    p.isRoot && !ks.length ? '整个角色：在图上随便拖，整个人挪动（蓄力下沉、出招前冲），头发、尾巴会慢半拍跟上' :
     ks.length ? '关键帧：第 ' + ks.map(q=>q.f + 1).join(PB.lang === 'en' ? ', ' : '、') + ' 帧' + (k ? ' · 这一帧是关键帧' : ' · 这一帧是补间') : '还没有关键帧：拖一下就会在这一帧记一个';
   { const b = p && !hand && pBone(p) ? pBendNow(p) : []; $('pBend').textContent = b.some(v=>v) ? PB.t('弯曲 {0}', b.map(v=>Math.round(v) + '°').join(' / ')) : ''; }
 }
@@ -2446,7 +2490,9 @@ $('p_rot').onclick = ()=>{ setPoseTool('rot'); PXI.sfx('tool'); };
 $('p_move').onclick = ()=>{ setPoseTool('move'); PXI.sfx('tool'); };
 $('p_prev').onclick = ()=>pvStep(-1); $('p_next').onclick = ()=>pvStep(1);
 $('p_undo').onclick = ()=>histGo(-1);
-$('pPart').onchange = ()=>{ const i = +$('pPart').value; if(i >= 0){ selectPart(i); pInfo(); fpad.draw(); tlRender(); } };
+$('pPart').onchange = ()=>{
+  if($('pPart').value === 'root'){ pRoot = true; pDrag = null; pInfo(); fpad.draw(); tlRender(); return; }
+  const i = +$('pPart').value; if(i >= 0){ selectPart(i); pInfo(); fpad.draw(); tlRender(); } };
 ['pA', 'pX', 'pY'].forEach(id=>$(id).addEventListener('change', ()=>{ const p = pPart(); if(p) pSetKey(p, {a: +$('pA').value || 0, x: +$('pX').value || 0, y: +$('pY').value || 0, b: pBendNow(p)}); }));
 $('pSegs').onchange = ()=>{ const p = pPart(); if(!p) return; p.segs = +$('pSegs').value; p._pxs = null; pChanged(); status(PB.t('“{0}”分成 {1} 段：拖骨骼上的方块就能弯', p.name, p.segs)); };
 $('pEase').onchange = ()=>{ const p = pPart(); if(!p) return; const k = pKeyAt(p, pFrame()); if(!k) return;
@@ -2457,7 +2503,7 @@ $('pClear').onclick = async()=>{ const p = pPart(); if(!p) return;
   p.keys = []; PXI.sfx('del'); pChanged(); status('已删除“' + p.name + '”的全部关键帧'); };
 $('pFollow').addEventListener('input', ()=>{ $('pFollowv').textContent = (+$('pFollow').value).toFixed(1); });
 $('pFollow').addEventListener('change', ()=>{ const p = pPart(); if(!p) return; p.follow = +$('pFollow').value; pChanged(); });
-{ const base = selectPart; selectPart = i=>{ base(i); if(mode === 'pose'){ pInfo(); fpad.draw(); tlRender(); } }; }
+{ const base = selectPart; selectPart = i=>{ pRoot = false; base(i); if(mode === 'pose'){ pInfo(); fpad.draw(); tlRender(); } }; }
 ['tlAdd', 'tlDup', 'tlDel', 'tlLeft', 'tlRight', 'tlKind', 'tlAllHand'].forEach(id=>$(id).classList.add('fonly'));
 $('tlMs').closest('label').classList.add('fonly');
 $('m_pose').onclick = ()=>setMode(mode === 'pose' ? 'cut' : 'pose');
@@ -2494,9 +2540,16 @@ function pNeedRoom(){                             // how far posed parts reach p
     if(!posable(p) || !p.mask.length) return; const ks = poseKeys(p); if(!ks.length) return;
     const px = pPixels(p); if(!px.length) return;
     const step = Math.max(1, Math.floor(px.length / 400));            // a sample of the pixels is enough
-    ks.forEach(k=>{ const [a, x, y] = poseAt([k], k.f, n), pl = pPlace(p, a, x, y, bendsAt([k], k.f, n, pSegs(p)));
+    ks.forEach(k=>{ const [a, x, y] = poseAt([k], k.f, n), pl = pPlace(p, a, x, y, bendsAt([k], k.f, n, pSegs(p)), k.f);
       for(let i = 0; i < px.length; i += step){ const r = pl.f([px[i].x, px[i].y], px[i].j); need = Math.max(need, -r[0], -r[1], r[0] + 1 - W, r[1] + 1 - H); } });
   });
+  if(rootKeys.length && alphaData){                 // the whole drawing, moved by the whole character's keys
+    if(!pNeedRoom.box || pNeedRoom.boxOf !== alphaData){ let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+      for(let y = 0; y < img.height; y++) for(let x = 0; x < img.width; x++) if(alphaData[(y * img.width + x) * 4 + 3]){ x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      pNeedRoom.box = [x0, y0, x1, y1]; pNeedRoom.boxOf = alphaData; }
+    const [x0, y0, x1, y1] = pNeedRoom.box, m = PV.margin;
+    if(x1 >= 0) poseKeys(ROOTP).forEach(k=>{ const r = pR(k.f); need = Math.max(need, -(x0 + m + r[0]), -(y0 + m + r[1]), x1 + m + r[0] + 1 - W, y1 + m + r[1] + 1 - H); });
+  }
   return need > 0.5 ? Math.ceil(need) : 0;
 }
 $('pRoom').onclick = ()=>{ const need = pNeedRoom(); if(need) roomChange(roomV() + Math.ceil((need + 2) / 8) * 8); };

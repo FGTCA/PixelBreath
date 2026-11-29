@@ -347,6 +347,20 @@ def pose_at(keys, f, n):
     return tuple(p + (q - p) * u for p, q in zip(a, b))
 
 
+# The whole character (spec["root_keys"], same keys as a part's, only x / y used): every frame is moved by whole
+# pixels -- the weight shifting back before a blow and lunging into it. Physics parts trail behind the move.
+def root_keys(spec, n):
+    return pose_keys({"keys": spec.get("root_keys")}, n)
+
+
+def root_px(keys, i, n):
+    """Whole-pixel (dx, dy) of the whole character on frame i (rounded half up, like the editor)."""
+    if not keys:
+        return 0, 0
+    _, x, y = pose_at(keys, i, n)
+    return int(math.floor(x + 0.5)), int(math.floor(y + 0.5))
+
+
 def bends_at(keys, f, n, segs):
     """The bends (degrees, one per inner joint: segs - 1 of them) at frame position f, tweened like pose_at."""
     nb = max(0, segs - 1)
@@ -1327,10 +1341,12 @@ def phys_part_frames_uncached(g0, mask, part, spec, n, hyst=0.2, skip=None, want
     chain = pose_chain(spec, part)
     own = (spec.get("_pose") or {}).get(part["name"])
     follow = float(part.get("follow", 1.0))
-    if chain and follow:
-        # Follow-through: the posed motion (the part's own keys and those of the parts it hangs from) carries its tip
-        # along; the tip is a spring chasing where the pose puts it, so it lags, overshoots and settles. The lag is
-        # turned into the part's own frame, because the pose turns the part as a whole afterwards.
+    rk = spec.get("_root") or []
+    if (chain or rk) and follow:
+        # Follow-through: the posed motion (the part's own keys, those of the parts it hangs from and the whole
+        # character's move) carries its tip along; the tip is a spring chasing where the pose puts it, so it lags,
+        # overshoots and settles. The lag is turned into the part's own frame, because the pose turns the part as a
+        # whole afterwards.
         cvt = curve_skeleton(part)
         tip0 = (cvt[0][-1] + cvt[1][-1]) if cvt is not None else (P + a * L)
         tgt, ang = np.zeros((N, 2)), np.zeros(N)
@@ -1350,6 +1366,9 @@ def phys_part_frames_uncached(g0, mask, part, spec, n, hyst=0.2, skip=None, want
                         continue
                 vx, vy = rot_vec((px_ - piv[0], py_ - piv[1]), pa)
                 px_, py_, tot = piv[0] + vx + ox_, piv[1] + vy + oy_, tot + pa
+            if rk:                                       # the whole character moves (smoothly here: the spring sees the tween)
+                _, rx_, ry_ = pose_at(rk, fj, n)
+                px_, py_ = px_ + rx_, py_ + ry_
             tgt[j] = (px_ - tip0[0], py_ - tip0[1])
             ang[j] = tot
         lag = spring_follow(tgt, w0, zeta, T / N) - tgt
@@ -1941,6 +1960,9 @@ def render_frames(spec):
                                "bone": bone_points(p, masks, pcs, piv) if bent else None}
     if pose:
         spec = dict(spec, _pose=pose)
+    rkeys = root_keys(spec, n)
+    if rkeys:
+        spec = dict(spec, _root=rkeys)
     groups = overlap_groups(spec, pcs)
     skip = {}
     for names, O in groups:
@@ -1970,6 +1992,8 @@ def render_frames(spec):
     if combos:
         phys["__combo"] = combos
     grids = [frame(g0, pal, spec, masks, i, n, phys, layers) for i in range(n)]
+    if rkeys:                                            # the whole character, after everything else (hand edits: on top, as shown)
+        grids = [shift_nowrap(g_, *root_px(rkeys, i, n)) for i, g_ in enumerate(grids)]
     return apply_frame_edits(grids, pal, spec.get("frame_edits"))
 
 
