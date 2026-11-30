@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PixelBreath 呼吸像素</title>
+<meta name="description" content="让静态像素立绘动起来：固定网格、拆部件、物理待机动画、导出 GIF / 精灵表。在浏览器里运行，作品不上传。">
+<link rel="icon" href="favicon.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #16171c; color: #e6e6eb; font: 14px/1.6 system-ui, "Microsoft YaHei", sans-serif; }
+  #app { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  #boot { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  #boot .box { width: min(440px, 86vw); }
+  #boot h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: .5px; }
+  #boot h1 small { font-size: 14px; color: #9a9caa; font-weight: normal; margin-left: 6px; }
+  #boot .bar { height: 6px; background: #2a2c35; border-radius: 3px; overflow: hidden; margin: 18px 0 10px; }
+  #boot .bar i { display: block; height: 100%; width: 4%; background: #7c9cff; transition: width .4s; }
+  #boot .step { color: #c9cbd6; }
+  #boot .note { color: #8b8d99; font-size: 12.5px; margin-top: 14px; }
+  #boot .err { color: #ff8f8f; white-space: pre-wrap; font-size: 12.5px; margin-top: 12px; display: none; }
+  [hidden] { display: none !important; }
+</style>
+</head><body>
+<div id="boot"><div class="box">
+  <h1>PixelBreath<small>呼吸像素</small></h1>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="step" id="step">正在打开…</div>
+  <div class="note" id="note">第一次打开要下载约 10 MB 的运行环境，之后会快很多。<br>程序在你的浏览器里运行，作品只保存在这个浏览器里，不会上传。</div>
+  <div class="err" id="err"></div>
+</div></div>
+<iframe id="app" hidden title="PixelBreath"></iframe>
+<script>
+(() => {
+  // BUILD: __BUILD__
+  const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';      // build_web.py may point this at a copy of its own
+  const BUNDLE = 'app.zip?v=__BUILD__';
+  let LANG = ''; try { LANG = localStorage.getItem('pb_lang') || ''; } catch(_){}   // the language the pages were last shown in
+  const EN = LANG ? LANG === 'en' : !/^zh/i.test(navigator.language || '');
+  const T = EN ? {
+    open: 'Opening…', runtime: 'Downloading the Python runtime…', packages: 'Loading numpy and Pillow…', app: 'Loading PixelBreath…',
+    start: 'Opening your projects…', note: 'The first visit downloads about 10 MB; later visits are much faster.<br>Everything runs in your browser. Your work stays in this browser and is never uploaded.',
+    other: 'PixelBreath is already open in another tab. Close it there, then reload this page.',
+    nosw: 'This browser cannot run PixelBreath (it needs service workers: use a current Chrome, Edge or Firefox, and not a private window).',
+    fail: 'PixelBreath could not start:', persist: '',
+  } : {
+    open: '正在打开…', runtime: '正在下载 Python 运行环境…', packages: '正在加载 numpy 和 Pillow…', app: '正在加载 PixelBreath…',
+    start: '正在打开你的项目…', note: null, other: 'PixelBreath 已经在另一个标签页里打开了。请先关掉那个标签页，再刷新这一页。',
+    nosw: '这个浏览器跑不了 PixelBreath（需要 Service Worker）。请用新版 Chrome、Edge 或 Firefox，并且不要用无痕窗口。',
+    fail: 'PixelBreath 启动失败：',
+  };
+  const $ = id => document.getElementById(id);
+  if(window.top !== window){ location.replace('app/'); return; }       // a page that linked to the site root by mistake
+  if(EN){ document.documentElement.lang = 'en'; $('note').innerHTML = T.note; }
+  const PCT = {runtime: 15, packages: 55, app: 75, start: 90};
+  const step = (s, pct) => { $('step').textContent = s; if(pct) $('bar').style.width = pct + '%'; };
+  const fail = msg => { $('err').style.display = 'block'; $('err').textContent = msg; $('bar').style.background = '#ff8f8f'; };
+  step(T.open, 4);
+
+  // the page inside the frame keeps its address in this page's #, so a reload or a bookmark comes back to it
+  const appBase = new URL('app/', location.href).pathname;
+  function startPath(){
+    const h = location.hash.slice(1);                                    // kept as the frame had it (still %-encoded)
+    return /^[a-z_]*(\?[^#]*)?$/i.test(h) ? h : '';
+  }
+  function frameLoaded(){
+    try {
+      const w = $('app').contentWindow, p = w.location.pathname;
+      if(p.startsWith(appBase)){
+        const rel = p.slice(appBase.length) + w.location.search;
+        history.replaceState(null, '', rel ? '#' + rel : location.pathname);
+      }
+      document.title = w.document.title || 'PixelBreath';
+    } catch(_){}
+  }
+
+  function download(files){
+    for(const f of files){
+      const url = URL.createObjectURL(new Blob([f.bytes]));
+      const a = document.createElement('a');
+      a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    }
+  }
+
+  async function boot(){
+    if(!('serviceWorker' in navigator) || !window.Worker) return fail(T.nosw);
+    try { if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(_){}
+    let reg;
+    try {
+      reg = await navigator.serviceWorker.register('sw.js', {scope: './'});
+      await navigator.serviceWorker.ready;
+    } catch(e){ return fail(T.nosw + '\n' + e); }
+    const worker = new Worker('worker.js?pyodide=' + encodeURIComponent(PYODIDE) + '&bundle=' + encodeURIComponent(BUNDLE));
+    navigator.serviceWorker.addEventListener('message', ev => {
+      const req = ev.data && ev.data.pbRequest;
+      if(req) worker.postMessage({req}, ev.ports.concat(req.body ? [req.body] : []));
+    });
+    navigator.serviceWorker.startMessages && navigator.serviceWorker.startMessages();
+    worker.onmessage = ev => {
+      const m = ev.data;
+      if(m.type === 'progress') step(T[m.step] || m.step, PCT[m.step]);
+      else if(m.type === 'ready'){
+        window.PB_BOOT_MS = Math.round(performance.now());               // how long the start took (for checking)
+        step(T.start, 100);
+        const f = $('app');
+        f.onload = frameLoaded;
+        f.src = 'app/' + startPath();
+        f.hidden = false;
+        setTimeout(() => { $('boot').hidden = true; }, 300);
+      }
+      else if(m.type === 'download') download(m.files);
+      else if(m.type === 'fatal') fail(T.fail + '\n' + m.msg);
+      else if(m.type === 'warn') console.warn(m.msg);
+    };
+    worker.onerror = e => fail(T.fail + '\n' + (e.message || e));
+  }
+
+  // one tab at a time: two tabs would each keep their own copy of the work and overwrite each other's saves
+  if(navigator.locks){
+    navigator.locks.request('pixelbreath-app', {ifAvailable: true}, lock => {
+      if(!lock){ $('bar').style.width = '0'; step(''); fail(T.other); return; }
+      boot();
+      return new Promise(() => {});                                     // held while this tab is open
+    });
+  } else boot();
+})();
+</script>
+</body></html>
