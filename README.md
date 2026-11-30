@@ -10,12 +10,14 @@
 </p>
 
 <p align="center">
+  <a href="https://pixel.fgtca.com"><b>在线试用 · Try it online</b></a> ·
   <a href="../../releases/latest">下载 · Download</a> ·
   <a href="#中文">中文</a> ·
   <a href="#english">English</a>
 </p>
 
 <p align="center">
+  <a href="https://pixel.fgtca.com"><img alt="Web: pixel.fgtca.com" src="https://img.shields.io/badge/web-pixel.fgtca.com-F38020"></a>
   <img alt="Windows 10 / 11" src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6">
   <img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue">
   <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-3776AB">
@@ -29,7 +31,7 @@ PixelBreath 让静态像素立绘动起来。把一张像素图拖进来，在�
 
 - **只要一张图**：不用事先把部件裁开，也不用分图层。部件直接在原图上涂出来，被挡住的地方会自动补上。
 - **不用会动画**：头发、裙摆、尾巴不是循环播放的小片段，而是像弹簧一样跟着身体的呼吸和晃动飘，节奏自动对得上。
-- **全部在本机运行**：不联网、不上传、不训练任何模型。
+- **全部在本机运行**：桌面版不联网；网页版也只在你的浏览器里运行。都不上传作品、不训练任何模型。
 - **中英双语**：标题栏的“EN / 中文”切换，第一次打开跟随系统语言。
 
 ![PixelBreath 编辑界面](docs/screenshot_zh.png)
@@ -45,6 +47,16 @@ PixelBreath 让静态像素立绘动起来。把一张像素图拖进来，在�
 | **逐帧手画** | 时间轴上每一帧都能用铅笔改几笔，或者整帧自己画；带洋葱皮，每帧停留时间可调 |
 | **修 AI 图** | AI 画的“伪像素”图先“固定网格”，变成干净的标准像素图再做动画 |
 | **导出** | GIF（透明或带底色）、精灵表（PNG + JSON，帧顺序和停留时间都在里面） |
+
+### 在线版（不用安装）
+
+打开 **https://pixel.fgtca.com** 就能用，功能和桌面版一样。
+
+- 第一次打开要下载约 10 MB 的运行环境，之后再开会快很多。请用电脑上的新版 Chrome、Edge 或 Firefox，不要用无痕窗口。
+- 程序在你的浏览器里运行，作品**只保存在这个浏览器里**，不会上传。换浏览器、换电脑或清除网站数据，作品就不在了，所以记得在首页点“下载全部（备份）”。
+- 首页的“恢复备份”可以把备份放回来。备份和桌面版通用：把网页版的备份解压到 `文档\PixelBreath`，桌面版就能打开；把 `文档\PixelBreath` 文件夹打成 zip，网页版也能恢复。
+- 同一时间只能在一个标签页里打开。
+- 桌面版里的“打开所在文件夹”，在网页版里变成直接下载。
 
 ### 下载安装（Windows 10 / 11）
 
@@ -99,7 +111,7 @@ PixelBreath brings still pixel-art characters to life. Drop a pixel picture in, 
 
 - **One picture is enough**: no cutting the parts out beforehand, no layers. Parts are painted straight onto the picture, and whatever they covered is filled in for you.
 - **No animation skills needed**: hair, skirts and tails are not looping clips. They follow the body's breathing and sway like springs, so the timing always fits.
-- **Runs entirely on your computer**: no internet, no uploads, no model training.
+- **Runs entirely on your computer**: the desktop app needs no internet, and the web version runs inside your browser. Neither uploads your work or trains any model.
 - **Chinese and English**: switch with “EN / 中文” in the title bar; the first start follows the system language.
 
 ![The PixelBreath editor](docs/screenshot_en.png)
@@ -115,6 +127,16 @@ PixelBreath brings still pixel-art characters to life. Drop a pixel picture in, 
 | **Frame by frame** | Touch up any frame with a pencil on the timeline, or draw whole frames yourself, with onion skin and per-frame hold times |
 | **Fix AI art** | “Fix grid” turns AI-made pseudo pixel art into clean pixel art before you animate it |
 | **Export** | GIF (transparent or with a background) and sprite sheet (PNG + JSON with the frame order and hold times) |
+
+### Online version (nothing to install)
+
+Open **https://pixel.fgtca.com**: it does everything the desktop app does.
+
+- The first visit downloads about 10 MB; later visits are much faster. Use a current Chrome, Edge or Firefox on a computer, not in a private window.
+- It runs inside your browser and your work is kept **only in this browser**, never uploaded. Another browser, another computer or clearing the site's data won't have it, so use “Download all (backup)” on the home page now and then.
+- “Restore a backup” on the home page puts a backup back. Backups work with the desktop app too: unzip a web backup into `Documents\PixelBreath` to open it there, or zip your `Documents\PixelBreath` folder and restore it in the web version.
+- Open it in one tab at a time.
+- Where the desktop app opens a folder, the web version downloads the files instead.
 
 ### Install (Windows 10 / 11)
 
@@ -178,6 +200,7 @@ Problems or ideas are welcome in [Issues](../../issues). When reporting a proble
     build_env\Scripts\python app\main.py --browser        # 用浏览器 · in the browser
     build_env\Scripts\python app\main.py --selftest       # 自检 · self-test (exit code 0 = passed)
     build_env\Scripts\python build\build.py               # 打包 · build the installer
+    build_env\Scripts\python build\build_web.py --serve   # 网页版 · web version: build/web_out, http://127.0.0.1:9150/PixelBreath/
     build_env\Scripts\python tools\i18n_check.py          # 英文词典还缺什么 · what the English dictionary lacks
 
 也可以双击 `启动.bat`（依次找 `.venv`、`build_env`、系统 Python）· Or double-click `启动.bat` (it looks for `.venv`, then `build_env`, then the system Python).
@@ -185,6 +208,8 @@ Problems or ideas are welcome in [Issues](../../issues). When reporting a proble
 从源码运行时，项目、部件和导出文件放在项目文件夹里（`data\`、`exports\`），不进 git。When run from source, projects, parts and exports stay in the project folder (`data\`, `exports\`), outside git.
 
 打包产物在 `build\out` · Build output in `build\out`: `PixelBreath-<version>-Setup.exe`, `PixelBreath-<version>-portable.zip`.
+
+网页版是同一套代码：Pyodide 在浏览器里运行 `tools/segui/server.py`，`web/` 里是外壳页、Service Worker 和 Web Worker。每次推送到 main，Cloudflare 按 `wrangler.jsonc` 运行 `build/build_web.py` 并发布 `build/web_out`。The web version is the same code: Pyodide runs `tools/segui/server.py` in the browser, and `web/` holds the shell page, the service worker and the web worker. On every push to main, Cloudflare runs `build/build_web.py` as set in `wrangler.jsonc` and publishes `build/web_out`.
 
 ### 中英文 · Translations
 
@@ -198,7 +223,8 @@ The pages are written in Chinese; English lives in `tools/segui/lang_en.js` (Chi
     app/install_common.py     安装、快捷方式、卸载入口 · install, shortcuts, uninstall entry
     app/uninstall.py          PixelBreath.exe --uninstall
     installer/setup_app.py    安装向导 · setup wizard
-    build/                    构建脚本、图标 · build script, icon
+    build/                    构建脚本、图标 · build scripts (desktop, web), icon
+    web/                      网页版外壳 · web version: shell page, service worker, Pyodide worker, webhost.py
     samples/                  两个示例角色 · two sample characters
     docs/                     README 用的图 · pictures for this README
     tools/segui/              本地服务和页面 · local server and pages (home / start / index / draw / help / help_en)
