@@ -188,8 +188,9 @@ def pyodide_files():
     return out
 
 
-def build(cdn=False):
+def build(cdn=False, site="https://pixel.fgtca.com"):
     data, report = bundle()
+    site = site.rstrip("/")                                     # link previews (og:image) need the full address
     pyo = [] if cdn else pyodide_files()
     where = PYODIDE_CDN if cdn else f"pyodide/{PYODIDE_VERSION}/"   # versioned folder: safe to cache for good
     seed = data + where.encode() + b"".join((ROOT / "web" / f).read_bytes() for f in ("index.html", "sw.js", "worker.js"))
@@ -199,7 +200,7 @@ def build(cdn=False):
     OUT.mkdir(parents=True)
     (OUT / "app.zip").write_bytes(data)
     for f in ("index.html", "sw.js", "worker.js"):
-        text = (ROOT / "web" / f).read_text(encoding="utf-8").replace("__BUILD__", tag).replace("__PYODIDE__", where)
+        text = (ROOT / "web" / f).read_text(encoding="utf-8").replace("__BUILD__", tag).replace("__PYODIDE__", where).replace("__SITE__", site)
         (OUT / f).write_text(text, encoding="utf-8")
     if pyo:
         (OUT / where).mkdir(parents=True)
@@ -210,6 +211,8 @@ def build(cdn=False):
         (OUT / "_headers").write_text("/pyodide/*\n  Cache-Control: public, max-age=31536000, immutable\n", encoding="utf-8")
         report.append(f"pyodide {PYODIDE_VERSION}: {len(pyo)} files, {sum(f.stat().st_size for _, f in pyo) / 1048576:.1f} MB")
     shutil.copy(ROOT / "build" / "icon.png", OUT / "favicon.png")
+    shutil.copy(ROOT / "docs" / "demo.gif", OUT / "demo.gif")          # the phone page shows it
+    shutil.copy(ROOT / "web" / "og.png", OUT / "og.png")               # link preview picture
     (OUT / ".nojekyll").write_text("", encoding="utf-8")         # GitHub Pages: serve the files as they are
     print("\n".join(report))
     print(f"web build {tag}: {OUT}  (app.zip {len(data) / 1024:.0f} KB)")
@@ -222,8 +225,9 @@ def main():
     ap.add_argument("--port", type=int, default=9150)
     ap.add_argument("--prefix", default="/PixelBreath/", help="serve the site in this folder, as GitHub Pages does")
     ap.add_argument("--pyodide-cdn", action="store_true", help="load Pyodide from jsDelivr instead of the site itself")
+    ap.add_argument("--site", default="https://pixel.fgtca.com", help="the address the site is published at (for link previews)")
     a = ap.parse_args()
-    build(cdn=a.pyodide_cdn)
+    build(cdn=a.pyodide_cdn, site=a.site)
     if a.serve:
         import http.server
         pre = "/" + a.prefix.strip("/") + "/" if a.prefix.strip("/") else "/"

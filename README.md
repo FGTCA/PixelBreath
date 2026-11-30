@@ -52,7 +52,7 @@ PixelBreath 让静态像素立绘动起来。把一张像素图拖进来，在�
 
 打开 **https://pixel.fgtca.com** 就能用，功能和桌面版一样。
 
-- 第一次打开要下载约 10 MB 的运行环境，之后再开会快很多。请用电脑上的新版 Chrome、Edge 或 Firefox，不要用无痕窗口。
+- 第一次打开要下载约 17 MB 的运行环境，之后再开会快很多。请用电脑上的新版 Chrome、Edge 或 Firefox，不要用无痕窗口；手机屏幕太小，用手机打开会显示介绍页。
 - 程序在你的浏览器里运行，作品**只保存在这个浏览器里**，不会上传。换浏览器、换电脑或清除网站数据，作品就不在了，所以记得在首页点“下载全部（备份）”。
 - 首页的“恢复备份”可以把备份放回来。备份和桌面版通用：把网页版的备份解压到 `文档\PixelBreath`，桌面版就能打开；把 `文档\PixelBreath` 文件夹打成 zip，网页版也能恢复。
 - 同一时间只能在一个标签页里打开。
@@ -132,7 +132,7 @@ PixelBreath brings still pixel-art characters to life. Drop a pixel picture in, 
 
 Open **https://pixel.fgtca.com**: it does everything the desktop app does.
 
-- The first visit downloads about 10 MB; later visits are much faster. Use a current Chrome, Edge or Firefox on a computer, not in a private window.
+- The first visit downloads about 17 MB; later visits are much faster. Use a current Chrome, Edge or Firefox on a computer, not in a private window; on a phone (too small a screen) the site shows an introduction instead.
 - It runs inside your browser and your work is kept **only in this browser**, never uploaded. Another browser, another computer or clearing the site's data won't have it, so use “Download all (backup)” on the home page now and then.
 - “Restore a backup” on the home page puts a backup back. Backups work with the desktop app too: unzip a web backup into `Documents\PixelBreath` to open it there, or zip your `Documents\PixelBreath` folder and restore it in the web version.
 - Open it in one tab at a time.

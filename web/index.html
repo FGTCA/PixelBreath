@@ -5,6 +5,12 @@
 <title>PixelBreath 呼吸像素</title>
 <meta name="description" content="让静态像素立绘动起来：固定网格、拆部件、物理待机动画、导出 GIF / 精灵表。在浏览器里运行，作品不上传。">
 <link rel="icon" href="favicon.png">
+<meta property="og:type" content="website">
+<meta property="og:url" content="__SITE__/">
+<meta property="og:title" content="PixelBreath · bring pixel art to life">
+<meta property="og:description" content="One pixel picture, no cutting, no layers: paint over the hair, skirt and tail, and it breathes. Free, runs in your browser.">
+<meta property="og:image" content="__SITE__/og.png">
+<meta name="twitter:card" content="summary_large_image">
 <style>
   html, body { margin: 0; height: 100%; background: #16171c; color: #e6e6eb; font: 14px/1.6 system-ui, "Microsoft YaHei", sans-serif; }
   #app { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
@@ -18,13 +24,44 @@
   #boot .note { color: #8b8d99; font-size: 12.5px; margin-top: 14px; }
   #boot .err { color: #ff8f8f; white-space: pre-wrap; font-size: 12.5px; margin-top: 12px; display: none; }
   [hidden] { display: none !important; }
+  /* phones: a page about the app instead of the app (it needs a mouse and a big screen) */
+  #phone { min-height: 100%; box-sizing: border-box; padding: 28px 20px 36px; display: flex; justify-content: center; }
+  #phone .box { width: min(460px, 100%); }
+  #phone h1 { font-size: 24px; margin: 0; letter-spacing: .5px; }
+  #phone h1 small { font-size: 14px; color: #9a9caa; font-weight: normal; margin-left: 6px; }
+  #phone .tag { color: #c9cbd6; margin: 8px 0 16px; font-size: 15px; }
+  #phone figure { margin: 0 0 18px; }
+  #phone figure img { width: 100%; height: auto; display: block; border-radius: 8px; image-rendering: pixelated; }
+  #phone figcaption { color: #8b8d99; font-size: 12.5px; margin-top: 6px; text-align: center; }
+  #phone .card { background: #1f2028; border: 1px solid #2c2e38; border-radius: 10px; padding: 14px 16px; }
+  #phone .card p { margin: 0 0 10px; color: #c9cbd6; }
+  #phone .url { font-size: 18px; font-weight: 600; color: #fff; word-break: break-all; margin: 2px 0 12px; }
+  #phone .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+  #phone button, #phone a.btn { font: inherit; font-size: 14px; border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; text-decoration: none; }
+  #phone .pri { background: #f2a33a; color: #1a1208; font-weight: 600; }
+  #phone .sec { background: #2c2e38; color: #e6e6eb; }
+  #phone .more { margin-top: 16px; color: #8b8d99; font-size: 13px; }
+  #phone .more a { color: #9fb4ff; }
+  #phone .anyway { display: inline-block; margin-top: 22px; color: #8b8d99; font-size: 12.5px; background: none; padding: 0; text-decoration: underline; }
 </style>
 </head><body>
-<div id="boot"><div class="box">
+<div id="phone" hidden><div class="box">
+  <h1>PixelBreath<small>呼吸像素</small></h1>
+  <div class="tag" id="phTag">一张像素图，不用裁图、不用分图层，涂一涂就能动起来。</div>
+  <figure><img src="demo.gif" width="680" height="608" alt=""><figcaption id="phCap">左：原图 · 右：用 PixelBreath 做出的待机动画</figcaption></figure>
+  <div class="card">
+    <p id="phNeed">PixelBreath 要在电脑上用：用鼠标在图上涂部件、拖关键帧，手机屏幕太小，操作不了。在电脑浏览器里打开：</p>
+    <div class="url" id="phUrl"></div>
+    <div class="btns"><button class="pri" id="phCopy">复制链接</button><button class="sec" id="phShare" hidden>分享</button></div>
+  </div>
+  <div class="more" id="phMore">免费、开源，也有 Windows 桌面版：<a href="https://github.com/FGTCA/PixelBreath">GitHub</a></div>
+  <button class="anyway" id="phAnyway">仍然在手机上打开（要下载约 17 MB，基本没法操作）</button>
+</div></div>
+<div id="boot" hidden><div class="box">
   <h1>PixelBreath<small>呼吸像素</small></h1>
   <div class="bar"><i id="bar"></i></div>
   <div class="step" id="step">正在打开…</div>
-  <div class="note" id="note">第一次打开要下载约 10 MB 的运行环境，之后会快很多。<br>程序在你的浏览器里运行，作品只保存在这个浏览器里，不会上传。</div>
+  <div class="note" id="note">第一次打开要下载约 17 MB 的运行环境，之后会快很多。<br>程序在你的浏览器里运行，作品只保存在这个浏览器里，不会上传。</div>
   <div class="err" id="err"></div>
 </div></div>
 <iframe id="app" hidden title="PixelBreath"></iframe>
@@ -37,7 +74,13 @@
   const EN = LANG ? LANG === 'en' : !/^zh/i.test(navigator.language || '');
   const T = EN ? {
     open: 'Opening…', runtime: 'Downloading the Python runtime…', packages: 'Loading numpy and Pillow…', app: 'Loading PixelBreath…',
-    start: 'Opening your projects…', note: 'The first visit downloads about 10 MB; later visits are much faster.<br>Everything runs in your browser. Your work stays in this browser and is never uploaded.',
+    start: 'Opening your projects…', note: 'The first visit downloads about 17 MB; later visits are much faster.<br>Everything runs in your browser. Your work stays in this browser and is never uploaded.',
+    tag: 'One pixel picture, no cutting, no layers: paint over the parts and it comes to life.',
+    cap: 'Left: the still picture · Right: the idle animation made with PixelBreath',
+    need: 'PixelBreath is made for a computer: you paint parts and drag keyframes with the mouse, which a phone screen is too small for. Open it in a browser on your computer:',
+    copy: 'Copy link', copied: 'Copied', share: 'Share',
+    more: 'Free and open source, with a Windows desktop app too: <a href="https://github.com/FGTCA/PixelBreath">GitHub</a>',
+    anyway: 'Open it on this phone anyway (downloads about 17 MB, hardly usable)',
     other: 'PixelBreath is already open in another tab. Close it there, then reload this page.',
     nosw: 'This browser cannot run PixelBreath (it needs service workers: use a current Chrome, Edge or Firefox, and not a private window).',
     fail: 'PixelBreath could not start:', persist: '',
@@ -45,11 +88,15 @@
     open: '正在打开…', runtime: '正在下载 Python 运行环境…', packages: '正在加载 numpy 和 Pillow…', app: '正在加载 PixelBreath…',
     start: '正在打开你的项目…', note: null, other: 'PixelBreath 已经在另一个标签页里打开了。请先关掉那个标签页，再刷新这一页。',
     nosw: '这个浏览器跑不了 PixelBreath（需要 Service Worker）。请用新版 Chrome、Edge 或 Firefox，并且不要用无痕窗口。',
-    fail: 'PixelBreath 启动失败：',
+    fail: 'PixelBreath 启动失败：', copied: '已复制', copy: '复制链接',
   };
   const $ = id => document.getElementById(id);
   if(window.top !== window){ location.replace('app/'); return; }       // a page that linked to the site root by mistake
-  if(EN){ document.documentElement.lang = 'en'; $('note').innerHTML = T.note; }
+  if(EN){
+    document.documentElement.lang = 'en'; $('note').innerHTML = T.note;
+    $('phTag').textContent = T.tag; $('phCap').textContent = T.cap; $('phNeed').textContent = T.need;
+    $('phCopy').textContent = T.copy; $('phShare').textContent = T.share; $('phMore').innerHTML = T.more; $('phAnyway').textContent = T.anyway;
+  }
   const PCT = {runtime: 15, packages: 55, app: 75, start: 90};
   const step = (s, pct) => { $('step').textContent = s; if(pct) $('bar').style.width = pct + '%'; };
   const fail = msg => { $('err').style.display = 'block'; $('err').textContent = msg; $('bar').style.background = '#ff8f8f'; };
@@ -115,13 +162,36 @@
   }
 
   // one tab at a time: two tabs would each keep their own copy of the work and overwrite each other's saves
-  if(navigator.locks){
-    navigator.locks.request('pixelbreath-app', {ifAvailable: true}, lock => {
-      if(!lock){ $('bar').style.width = '0'; step(''); fail(T.other); return; }
-      boot();
-      return new Promise(() => {});                                     // held while this tab is open
-    });
-  } else boot();
+  function start(){
+    $('phone').hidden = true; $('boot').hidden = false;
+    if(navigator.locks){
+      navigator.locks.request('pixelbreath-app', {ifAvailable: true}, lock => {
+        if(!lock){ $('bar').style.width = '0'; step(''); fail(T.other); return; }
+        boot();
+        return new Promise(() => {});                                   // held while this tab is open
+      });
+    } else boot();
+  }
+
+  // a phone (touch only, small screen) gets a page about the app: nothing big is downloaded unless asked for
+  const phone = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches
+    && Math.min(screen.width, screen.height) < 700;
+  let anyway = false; try { anyway = sessionStorage.getItem('pb_phone_anyway') === '1'; } catch(_){}
+  if(phone && !anyway){
+    const url = location.origin + location.pathname.replace(/index\.html$/, '');
+    $('phUrl').textContent = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    $('phCopy').onclick = async () => {
+      try { await navigator.clipboard.writeText(url); }
+      catch(_){ const t = document.createElement('textarea'); t.value = url; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+      $('phCopy').textContent = T.copied; setTimeout(() => { $('phCopy').textContent = T.copy; }, 1800);
+    };
+    if(navigator.share){
+      $('phShare').hidden = false;
+      $('phShare').onclick = () => navigator.share({title: 'PixelBreath', text: $('phTag').textContent, url}).catch(() => {});
+    }
+    $('phAnyway').onclick = () => { try { sessionStorage.setItem('pb_phone_anyway', '1'); } catch(_){} start(); };
+    $('phone').hidden = false;
+  } else start();
 })();
 </script>
 </body></html>
