@@ -1,0 +1,15 @@
+// Cloudflare Workers: the browser version as a static site (see build/build_web.py).
+// Every push to main is built and deployed by Cloudflare: `python3 build/build_web.py`, then build/web_out is uploaded.
+{
+  "name": "pixelbreath",
+  "compatibility_date": "2026-11-01",
+  "build": {
+    "command": "python3 build/build_web.py"
+  },
+  "assets": {
+    "directory": "./build/web_out",
+    "not_found_handling": "none"
+  },
+  "workers_dev": true,
+  "preview_urls": false
+}
