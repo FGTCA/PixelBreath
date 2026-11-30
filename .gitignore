@@ -9,6 +9,7 @@ build/dist/
 build/work/
 build/out/
 build/web_out/
+build/pyodide_cache/
 build/version_info.txt
 
 # what the app writes when run from source (the data folder is the project folder then)

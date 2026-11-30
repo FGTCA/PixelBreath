@@ -11,20 +11,39 @@ a service worker hands it the pages' requests (see web/). What changes for the w
     so that every page sits one level deep;
   * "open folder" buttons become downloads, and the home page gets "restore a backup".
 Every replacement must match exactly as often as expected, so a change to a page cannot silently break the web build.
+
+Pyodide (the Python runtime, ~18 MB) is served by the site itself from pyodide/: a public CDN cannot be reached from
+everywhere (jsDelivr fails in parts of mainland China). The build fetches the pinned files once into
+build/pyodide_cache and checks each one against its SHA-256 (the core files below, the packages against
+pyodide-lock.json). --pyodide-cdn loads it from jsDelivr instead (a quicker build, for trying things locally).
 """
 import argparse
 import hashlib
 import io
+import json
 import re
 import shutil
 import sys
+import urllib.request
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "build" / "web_out"
+CACHE = ROOT / "build" / "pyodide_cache"
 sys.path.insert(0, str(ROOT / "tools"))
 import version  # noqa: E402
+
+PYODIDE_VERSION = "0.27.7"
+PYODIDE_CDN = f"https://cdn.jsdelivr.net/pyodide/v{PYODIDE_VERSION}/full/"
+PYODIDE_CORE = {                                                # file -> SHA-256 (of Pyodide 0.27.7)
+    "pyodide.js": "b4cb23a53aba19c221659b9fb40a2f18281d685691dc06647fb0afd0681baf98",
+    "pyodide.asm.js": "6b4c90de5b7172873f04f21884d0e9d2274e305fe32116558fe3e4fbe3618d51",
+    "pyodide.asm.wasm": "a50dd1843f805a0b7c45b61037ee0d7b26dfe85efe0e18ef95a34ad24e401f5f",
+    "python_stdlib.zip": "16611534726e5d8ac2bd8f926410b2dcb8d6f49aa24913463533b457a2115c16",
+    "pyodide-lock.json": "9c45b916001a750f4102fc287494f3eab215909c7535c626a20db80fd6333e2c",
+}
+PYODIDE_PACKAGES = ["numpy", "pillow"]                          # what worker.js loads (their dependencies come along)
 
 ENGINE = ["paths.py", "version.py", "motion_presets.py", "sprite_rig.py", "normalize_sprite.py"]
 PAGE_EXT = {".html", ".js", ".css"}
@@ -135,15 +154,61 @@ def bundle():
     return buf.getvalue(), report
 
 
-def build():
+def _sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def pyodide_file(name, sha):
+    """One Pyodide file, from the cache or fetched from the CDN; refused unless its SHA-256 matches."""
+    f = CACHE / name
+    if f.exists() and _sha(f.read_bytes()) == sha:
+        return f
+    print(f"fetching {PYODIDE_CDN}{name}", flush=True)
+    with urllib.request.urlopen(PYODIDE_CDN + name, timeout=120) as r:
+        data = r.read()
+    if _sha(data) != sha:
+        raise SystemExit(f"web build: {name} from {PYODIDE_CDN} does not match its SHA-256: not using it")
+    CACHE.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(data)
+    return f
+
+
+def pyodide_files():
+    """[(file name, path)] the site needs: the core and PYODIDE_PACKAGES with their dependencies."""
+    out = [(n, pyodide_file(n, s)) for n, s in PYODIDE_CORE.items()]
+    lock = json.loads((CACHE / "pyodide-lock.json").read_text(encoding="utf-8"))["packages"]
+    need, todo = [], list(PYODIDE_PACKAGES)
+    while todo:
+        n = todo.pop()
+        if n not in need:
+            need.append(n)
+            todo += lock[n].get("depends", [])
+    for n in sorted(need):
+        out.append((lock[n]["file_name"], pyodide_file(lock[n]["file_name"], lock[n]["sha256"])))
+    return out
+
+
+def build(cdn=False):
     data, report = bundle()
-    tag = f"{version.VERSION}-{hashlib.sha1(data + b''.join((ROOT / 'web' / f).read_bytes() for f in ('index.html', 'sw.js', 'worker.js'))).hexdigest()[:8]}"
+    pyo = [] if cdn else pyodide_files()
+    where = PYODIDE_CDN if cdn else f"pyodide/{PYODIDE_VERSION}/"   # versioned folder: safe to cache for good
+    seed = data + where.encode() + b"".join((ROOT / "web" / f).read_bytes() for f in ("index.html", "sw.js", "worker.js"))
+    tag = f"{version.VERSION}-{hashlib.sha1(seed).hexdigest()[:8]}"
     if OUT.exists():
         shutil.rmtree(OUT)
     OUT.mkdir(parents=True)
     (OUT / "app.zip").write_bytes(data)
     for f in ("index.html", "sw.js", "worker.js"):
-        (OUT / f).write_text((ROOT / "web" / f).read_text(encoding="utf-8").replace("__BUILD__", tag), encoding="utf-8")
+        text = (ROOT / "web" / f).read_text(encoding="utf-8").replace("__BUILD__", tag).replace("__PYODIDE__", where)
+        (OUT / f).write_text(text, encoding="utf-8")
+    if pyo:
+        (OUT / where).mkdir(parents=True)
+        for name, f in pyo:
+            shutil.copy(f, OUT / where / name)
+        # Cloudflare (and Netlify) read _headers: the runtime never changes under its versioned folder, so a returning
+        # visitor's browser uses its copy without asking the server again
+        (OUT / "_headers").write_text("/pyodide/*\n  Cache-Control: public, max-age=31536000, immutable\n", encoding="utf-8")
+        report.append(f"pyodide {PYODIDE_VERSION}: {len(pyo)} files, {sum(f.stat().st_size for _, f in pyo) / 1048576:.1f} MB")
     shutil.copy(ROOT / "build" / "icon.png", OUT / "favicon.png")
     (OUT / ".nojekyll").write_text("", encoding="utf-8")         # GitHub Pages: serve the files as they are
     print("\n".join(report))
@@ -156,21 +221,24 @@ def main():
     ap.add_argument("--serve", action="store_true")
     ap.add_argument("--port", type=int, default=9150)
     ap.add_argument("--prefix", default="/PixelBreath/", help="serve the site in this folder, as GitHub Pages does")
+    ap.add_argument("--pyodide-cdn", action="store_true", help="load Pyodide from jsDelivr instead of the site itself")
     a = ap.parse_args()
-    build()
+    build(cdn=a.pyodide_cdn)
     if a.serve:
         import http.server
         pre = "/" + a.prefix.strip("/") + "/" if a.prefix.strip("/") else "/"
 
         class Here(http.server.SimpleHTTPRequestHandler):
+            extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".wasm": "application/wasm", ".js": "text/javascript"}
+
             def __init__(self, *args, **kw):
                 super().__init__(*args, directory=str(OUT), **kw)
 
             def translate_path(self, path):
                 return super().translate_path("/" + path[len(pre):] if path.startswith(pre) else "/__outside__")
 
-            def log_message(self, *args):
-                pass
+            def log_message(self, fmt, *args):
+                print(self.command, self.path, args[1] if len(args) > 1 else "", flush=True)
         print(f"http://127.0.0.1:{a.port}{pre}", flush=True)
         http.server.ThreadingHTTPServer(("127.0.0.1", a.port), Here).serve_forever()
 

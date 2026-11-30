@@ -3,7 +3,7 @@
 // each with a MessagePort to answer on; the work is kept in IndexedDB (mounted at /work).
 /* global loadPyodide */
 const P = new URL(self.location.href).searchParams;
-const PYODIDE = P.get('pyodide');
+const PYODIDE = new URL(P.get('pyodide'), self.location.href).href;    // "pyodide/" -> the site's own copy
 const BUNDLE = P.get('bundle');
 const DATA = '/work';
 

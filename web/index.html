@@ -31,7 +31,7 @@
 <script>
 (() => {
   // BUILD: __BUILD__
-  const PYODIDE = 'https://cdn.jsdelivr.net/pyodide/v0.27.7/full/';      // build_web.py may point this at a copy of its own
+  const PYODIDE = '__PYODIDE__';                                       // build_web.py: the site's own pyodide/ (or a CDN)
   const BUNDLE = 'app.zip?v=__BUILD__';
   let LANG = ''; try { LANG = localStorage.getItem('pb_lang') || ''; } catch(_){}   // the language the pages were last shown in
   const EN = LANG ? LANG === 'en' : !/^zh/i.test(navigator.language || '');
