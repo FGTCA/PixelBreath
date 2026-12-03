@@ -1,11 +1,11 @@
-name: Package image frame import for Windows
+name: Release PixelBreath v0.2.1
 
 on:
   push:
     branches: [codex/package-import-image-frames]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   windows:
@@ -18,7 +18,7 @@ jobs:
       - name: Check out the feature commit
         uses: actions/checkout@v6
         with:
-          ref: 355437150093413d440badb0f7eb179bbd36c04b
+          ref: e27ad508b5b6caa839f1ee81a7937d9ff5c70656
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -102,20 +102,54 @@ jobs:
           $installer = @(Get-ChildItem -Path 'build/out/*-Setup.exe' -File)
           $portable = @(Get-ChildItem -Path 'build/out/*-portable.zip' -File)
           if ($installer.Count -ne 1 -or $portable.Count -ne 1) { throw 'Expected exactly two packages' }
-          Rename-Item -LiteralPath $installer[0].FullName -NewName ($installer[0].Name.Replace('-Setup.exe','-3554371-Setup.exe'))
-          Rename-Item -LiteralPath $portable[0].FullName -NewName ($portable[0].Name.Replace('-portable.zip','-3554371-portable.zip'))
           Get-ChildItem -Path 'build/out/PixelBreath-*' -File | Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize
       - name: Upload installer
         uses: actions/upload-artifact@v7
         with:
-          path: 'build/out/*-3554371-Setup.exe'
+          path: 'build/out/PixelBreath-0.2.1-Setup.exe'
           archive: false
           if-no-files-found: error
           retention-days: 30
       - name: Upload portable ZIP
         uses: actions/upload-artifact@v7
         with:
-          path: 'build/out/*-3554371-portable.zip'
+          path: 'build/out/PixelBreath-0.2.1-portable.zip'
           archive: false
           if-no-files-found: error
           retention-days: 30
+      - name: Publish the verified files to GitHub Releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PIXELBREATH_RELEASE_COMMIT: e27ad508b5b6caa839f1ee81a7937d9ff5c70656
+        run: |
+          $main = gh api 'repos/FGTCA/PixelBreath/git/ref/heads/main' --jq '.object.sha'
+          if ($LASTEXITCODE -ne 0 -or $main -ne $env:PIXELBREATH_RELEASE_COMMIT) { throw 'main is not at the release commit' }
+
+          $notes = @'
+          ## 新增
+          在「逐帧 → 新帧 → 导入图片帧」一次选择多张 PNG、JPG 或 WebP。图片按文件名排序，以原尺寸居中插入当前帧后，可继续编辑、调整停留时间并导出 GIF 或精灵表。
+
+          ## New
+          Use **Frames → New frame → Import image frames** to insert multiple PNG, JPG, or WebP files as editable frames. Adjust their order and timing, then export a GIF or sprite sheet.
+
+          ## Windows x64
+          - **PixelBreath-0.2.1-Setup.exe** 安装版 / Installer
+          - **PixelBreath-0.2.1-portable.zip** 便携版，解压后运行 PixelBreath.exe / Portable, unzip and run PixelBreath.exe
+          '@
+          $notesFile = Join-Path $env:RUNNER_TEMP 'pixelbreath-0.2.1-release.md'
+          [IO.File]::WriteAllText($notesFile, $notes, [Text.UTF8Encoding]::new($false))
+          $setup = (Resolve-Path 'build/out/PixelBreath-0.2.1-Setup.exe').Path
+          $portable = (Resolve-Path 'build/out/PixelBreath-0.2.1-portable.zip').Path
+
+          gh release create v0.2.1 $setup $portable --target $env:PIXELBREATH_RELEASE_COMMIT --title 'PixelBreath v0.2.1' --notes-file $notesFile --draft --repo 'FGTCA/PixelBreath'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+          $draft = gh release view v0.2.1 --json isDraft,assets --repo 'FGTCA/PixelBreath' | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or !$draft.isDraft) { throw 'Could not verify the release draft' }
+          $actual = @($draft.assets | Where-Object { $_.size -gt 0 } | ForEach-Object { $_.name } | Sort-Object)
+          $expected = @('PixelBreath-0.2.1-Setup.exe', 'PixelBreath-0.2.1-portable.zip') | Sort-Object
+          if (($actual -join ',') -cne ($expected -join ',')) { throw 'The draft does not contain both Windows packages' }
+
+          gh release edit v0.2.1 --draft=false --latest --repo 'FGTCA/PixelBreath'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
