@@ -1,0 +1,121 @@
+name: Package image frame import for Windows
+
+on:
+  push:
+    branches: [codex/package-import-image-frames]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+      PIXELBREATH_THREADS: '1'
+    steps:
+      - name: Check out the feature commit
+        uses: actions/checkout@v6
+        with:
+          ref: 355437150093413d440badb0f7eb179bbd36c04b
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install the build dependencies
+        run: python -m pip install -r requirements.txt pyinstaller
+      - name: Check the editor and frame exports
+        shell: pwsh
+        run: |
+          python app/main.py --selftest --data "$env:RUNNER_TEMP/pixelbreath-source"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          @'
+          import base64
+          import io
+          import json
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          from PIL import Image
+
+          sys.path.insert(0, "tools")
+          from sprite_rig import MARGIN, export, preview_sheet
+
+          with tempfile.TemporaryDirectory() as temp:
+              root = Path(temp)
+              sprite = root / "sample.png"
+              Image.new("RGBA", (24, 24), (8, 20, 33, 255)).save(sprite)
+              w = 24 + 2 * MARGIN
+              frames = []
+              images = []
+              for n, (count, ms) in enumerate(((150, 70), (150, 130), (280, 90))):
+                  im = Image.new("RGBA", (w, w))
+                  for i in range(count):
+                      im.putpixel((2 + i % 22, 2 + i // 22), (50 + n * 70, i % 256, i // 256, 255))
+                  images.append(im)
+                  data = io.BytesIO()
+                  im.save(data, "PNG")
+                  frames.append({"h": "data:image/png;base64," + base64.b64encode(data.getvalue()).decode(), "ms": ms})
+
+              spec = {"sprite": str(sprite), "frames": 2, "fps": 10, "parts": [], "timeline": frames}
+              spec = json.loads(json.dumps(spec))
+              preview, report = preview_sheet(spec)
+              assert report["kinds"] == ["h", "h", "h"]
+              assert report["durations"] == [70, 130, 90]
+              result = export(spec, root / "out", scale=1, sheet=True)
+              for sheet in (Image.open(io.BytesIO(preview)), Image.open(result["sheet"])):
+                  assert sheet.size == (3 * w, w)
+                  for i, expected in enumerate(images):
+                      assert sheet.crop((i * w, 0, (i + 1) * w, w)).convert("RGBA").tobytes() == expected.tobytes()
+              table = json.loads(Path(result["json"]).read_text(encoding="utf-8"))
+              assert [f["duration"] for f in table["frames"].values()] == [70, 130, 90]
+              with Image.open(result["gif"]) as gif:
+                  assert gif.n_frames == 3
+                  for i, ms in enumerate((70, 130, 90)):
+                      gif.seek(i)
+                      assert gif.info["duration"] == ms
+                      actual = gif.convert("RGBA")
+                      assert actual.getpixel((0, 0))[3] == 0
+                      if i < 2:
+                          assert actual.tobytes() == images[i].tobytes()
+              print("Hand-frame preview, sprite sheet, and GIF checks passed.")
+          '@ | python -
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build the installer and portable app
+        run: python build/build.py
+      - name: Verify the packaged program
+        shell: pwsh
+        run: |
+          $testData = Join-Path $env:RUNNER_TEMP 'pixelbreath-packaged'
+          $exe = Resolve-Path 'build/dist/PixelBreath/PixelBreath.exe'
+          $result = Start-Process -FilePath $exe.Path -ArgumentList "--selftest --data `"$testData`"" -WindowStyle Hidden -Wait -PassThru
+          $log = Join-Path $testData 'logs/app.log'
+          if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 40 }
+          if ($result.ExitCode -ne 0) { throw "Packaged self-test failed ($($result.ExitCode))" }
+          if (!(Select-String -Path $log -SimpleMatch 'SELFTEST PASSED' -Quiet)) { throw 'Packaged self-test did not finish' }
+          if (!(Select-String -Path 'build/dist/PixelBreath/_internal/segui/index.html' -SimpleMatch 'tlImageFiles' -Quiet)) { throw 'Packaged editor lacks frame import' }
+          python -c "import glob,zipfile; z=zipfile.ZipFile(glob.glob('build/out/*-portable.zip')[0]); assert 'PixelBreath.exe' in z.namelist(); assert z.testzip() is None"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $installer = @(Get-ChildItem -Path 'build/out/*-Setup.exe' -File)
+          $portable = @(Get-ChildItem -Path 'build/out/*-portable.zip' -File)
+          if ($installer.Count -ne 1 -or $portable.Count -ne 1) { throw 'Expected exactly two packages' }
+          Rename-Item -LiteralPath $installer[0].FullName -NewName ($installer[0].Name.Replace('-Setup.exe','-3554371-Setup.exe'))
+          Rename-Item -LiteralPath $portable[0].FullName -NewName ($portable[0].Name.Replace('-portable.zip','-3554371-portable.zip'))
+          Get-ChildItem -Path 'build/out/PixelBreath-*' -File | Get-FileHash -Algorithm SHA256 | Format-Table -AutoSize
+      - name: Upload installer
+        uses: actions/upload-artifact@v7
+        with:
+          path: 'build/out/*-3554371-Setup.exe'
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload portable ZIP
+        uses: actions/upload-artifact@v7
+        with:
+          path: 'build/out/*-3554371-portable.zip'
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
