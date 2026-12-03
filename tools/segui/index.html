@@ -369,10 +369,12 @@
       <span id="tlSum" class="num dim"></span>
     </div>
     <div id="tlCells"></div>
+    <input type="file" id="tlImageFiles" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" multiple hidden>
     <div id="tlAddMenu" hidden>
       <button class="menuItem" data-add="copy">复制这一帧（接着改）</button>
       <button class="menuItem" data-add="orig">复制原图（从静止的立绘开始）</button>
       <button class="menuItem" data-add="blank">空白帧（从头画）</button>
+      <button class="menuItem" data-add="import">导入图片帧…</button>
       <div class="msep"></div>
       <button class="menuItem" data-add="gen">生成帧（物理自动算）</button>
     </div>
@@ -1662,7 +1664,10 @@ function saveDraftSoon(){
   draftTimer = setTimeout(()=>{ try{ if(spritePath && hasWork()) localStorage.setItem(draftKey(), JSON.stringify({t:Date.now(), spec:spec()})); }catch(e){} saveBadge(); }, 800);
 }
 function readDraft(path){ try{ const d = JSON.parse(localStorage.getItem('pixelsprite_draft:'+path) || 'null'); return d && d.spec ? d : null; }catch(e){ return null; } }
-function hasWork(){ return parts.some(p=>p.mask.length) || breathPart.mask.length > 0; }
+function hasWork(){
+  return parts.some(p=>p.mask.length) || breathPart.mask.length > 0 || !!timeline?.length ||
+    Object.values(frameEdits).some(ed=>ed.size);
+}
 function partFromSaved(p, i){
   const o = Object.assign(newPart(p.name), {color:COLORS[i%COLORS.length], mask:p.mask, pivot:p.pivot, layer:p.layer||'front',
     motion:p.motion, parent:p.parent||null, preset:p.preset||'',
@@ -1675,7 +1680,8 @@ function partFromSaved(p, i){
 }
 async function loadSprite(path, force){
   if(!path) return;
-  if(!force && path!==spritePath && hasWork() && !await ask('切换图片会清掉当前还没保存的部件，继续吗？')){ $('spriteSel').value = spritePath; return; }
+  if(!force && path!==spritePath && hasWork() && !await ask('切换图片会清掉当前还没保存的修改，继续吗？')){ $('spriteSel').value = spritePath; return; }
+  timeline = null;
   spritePath = path; snap = null; windSrc = null; breathPart = {name:'呼吸主体', mask:[], kind:'breath'}; editBreath = false; styleKey = ''; styleTiles = null; styleSig = ''; parts = []; cur = -1; cutUndo = []; cutRedo = []; motionSig = ''; bodyOv = null; lUndo = []; lRedo = []; lDrag = null; bodySel = false; lSel = null; lFloat = null; pvClear(); frameEdits = {}; fDrag = null; lidDrag = null; hist = []; histPos = -1; $('report').textContent=''; $('exportResult').textContent='';
   $('spriteSel').value = path; renderParts();
   img = new Image();
@@ -2197,9 +2203,68 @@ $('tlCells').addEventListener('click', e=>{ const c = e.target.closest('.tlc'); 
 $('tlPlay').onclick = ()=>pvPlay(); $('tlPrev').onclick = ()=>pvStep(-1); $('tlNext').onclick = ()=>pvStep(1);
 $('tlAdd').onclick = e=>{ e.stopPropagation(); $('tlAddMenu').hidden = !$('tlAddMenu').hidden; };
 addEventListener('pointerdown', e=>{ if(!e.target.closest('#tlAddMenu') && !e.target.closest('#tlAdd')) $('tlAddMenu').hidden = true; });
+$('tlImageFiles').onchange = async e=>{
+  const picker = e.currentTarget;
+  const files = [...picker.files].sort((a,b)=>a.name.localeCompare(b.name, undefined, {numeric:true}));
+  picker.value = '';
+  if(!files.length || !PV.sheet || picker.disabled) return;
+
+  const source = img, w = fW(), h = fH();
+  picker.disabled = true;
+  status('正在导入图片帧…');
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    const entries = [];
+    // Decode the whole batch before adding one undoable change to the timeline.
+    for(const file of files){
+      let bitmap;
+      try {
+        bitmap = await createImageBitmap(file);
+      }catch(_){
+        throw new Error(PB.t('读不出图片“{0}”', file.name));
+      }
+      try {
+        if(bitmap.width > w || bitmap.height > h){
+          throw new Error(PB.t('图片“{0}”超出当前画布（{1}×{2}）', file.name, w, h));
+        }
+        ctx.clearRect(0, 0, w, h);
+        ctx.drawImage(bitmap, Math.floor((w - bitmap.width) / 2), Math.floor((h - bitmap.height) / 2));
+        entries.push({h: canvas.toDataURL('image/png')});
+      }finally {
+        bitmap.close();
+      }
+    }
+    if(img !== source || !PV.sheet) return;
+    if(w !== fW() || h !== fH()){
+      status('画布已调整，请重新导入图片帧');
+      return;
+    }
+    pvPlay(false);
+    histNow();
+    ensureTimeline();
+    const at = Math.min(PV.i + 1, timeline.length);
+    timeline.splice(at, 0, ...entries);
+    tlChanged(at);
+    status.keepMsg = PB.t('已导入 {0} 张图片帧', entries.length);
+    status.keep = Date.now() + 5000;
+    status(status.keepMsg);
+    PXI.sfx('done');
+  }catch(err){
+    if(img === source) status(PB.t('导入图片帧失败，{0}', err.message));
+  }finally {
+    picker.disabled = false;
+  }
+};
 $('tlAddMenu').addEventListener('click', e=>{
   const b = e.target.closest('[data-add]'); if(!b || !PV.sheet) return; $('tlAddMenu').hidden = true;
-  ensureTimeline(); const i = PV.i, cur = timeline[i], a = b.dataset.add;
+  const a = b.dataset.add;
+  if(a === 'import'){
+    if(!$('tlImageFiles').disabled){ pvPlay(false); $('tlImageFiles').click(); }
+    return;
+  }
+  ensureTimeline(); const i = PV.i, cur = timeline[i];
   let entry;
   if(a === 'copy') entry = {h: rgbaPNG(frameRGBA(i), PV.w, PV.h), from: genOf(i)};
   else if(a === 'orig') entry = {h: origPNG()};

@@ -2032,6 +2032,18 @@ def apply_frame_edits(grids, pal, edits):
 def grid_to_p(g, pal, scale=1, bg=None):
     """Palette image from an index grid: colour i -> palette slot i+1, transparent -> slot 0.
     With `bg` (r, g, b) the transparent slot is filled with that colour instead."""
+    if len(pal) > 255:
+        # Imported frames can have different palettes. Reserve slot 0 for the background.
+        opaque = g >= 0
+        used, pixels = np.unique(g[opaque], return_inverse=True)
+        pal = np.asarray(pal, dtype=np.uint8)[used]
+        if len(pal) > 255:
+            colors = pal[pixels][None, :, :]
+            quantized = Image.fromarray(colors, "RGB").quantize(colors=255, dither=Image.Dither.NONE)
+            pixels = np.asarray(quantized).ravel()
+            pal = np.asarray(quantized.getpalette(), dtype=np.uint8).reshape(-1, 3)[:255]
+        g = np.full(g.shape, -1, dtype=int)
+        g[opaque] = pixels
     im = Image.fromarray((g + 1).astype(np.uint8), "P")
     flat = [bg[0], bg[1], bg[2]] if bg else [0, 0, 0]
     for c in pal:
@@ -2043,7 +2055,7 @@ def grid_to_p(g, pal, scale=1, bg=None):
 
 
 def export_gif(grids, pal, path, fps=10, scale=4, bg=None, durations=None):
-    """Looping GIF with real transparency (or a solid background). Exact sprite colours. durations: ms per frame."""
+    """Looping GIF with frame durations in ms and exact colours when they fit the frame palette."""
     frames = [grid_to_p(g, pal, scale, bg) for g in grids]
     dur = [max(10, int(round(d))) for d in durations] if durations else max(1, round(1000 / fps))
     kw = dict(save_all=True, append_images=frames[1:], duration=dur, loop=0, optimize=False)
