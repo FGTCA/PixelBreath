@@ -10,7 +10,11 @@ type 'phys'  (physics follow; the part hangs from the arrow's start and trails t
   spread  extra delay across the part's width in seconds (a ripple running along a skirt hem)
 type 'swing' (rotation around the pivot, degrees): rigid things -- arms, ears
 type 'wave'  (older root-anchored sine; kept for 'float' and for rigs saved before the physics existed)
+type 'squeeze' (x: pinch both sides, y: press down, z: push into the picture).
+  amount and bulge are pixel distances (-1 = auto bulge), hold is a percentage of the loop, phase is in turns.
 """
+
+_PRESS = {"type": "squeeze", "amount": 3, "bulge": -1, "hold": 25, "phase": 0.0, "lighting": "shade", "layer": "front"}
 
 PRESETS = {
     "hair_short": {"tile": "轻跟随", "label": "刘海 / 短发", "type": "phys", "soft": 0.35, "amp": 1.0, "spread": 0.0, "layer": "front",
@@ -21,13 +25,13 @@ PRESETS = {
             "keywords": ["蝴蝶结", "发饰", "结", "bow"], "hint": "很硬：只比身体慢一拍"},
     "ribbon": {"tile": "长飘", "label": "丝带 / 飘带", "type": "phys", "soft": 0.8, "amp": 0.85, "spread": 0.0, "layer": "front",
                "keywords": ["丝带", "飘带", "缎带", "ribbon"], "hint": "很软，飘得最久。适合丝带、飘带"},
-    "skirt": {"tile": "裙摆", "label": "裙摆 / 下摆", "type": "phys", "soft": 0.5, "amp": 1.0, "spread": 0.25, "layer": "front",
+    "skirt": {"tile": "裙摆", "label": "裙摆 / 下摆", "type": "phys", "hem": True, "soft": 0.5, "amp": 1.0, "spread": 0.25, "layer": "front",
               "keywords": ["裙", "下摆", "skirt", "hem"], "hint": "下摆沿宽度依次起伏。适合裙子、衣摆"},
     "cape": {"label": "披风 / 长摆", "type": "phys", "soft": 0.75, "amp": 1.0, "spread": 0.1, "layer": "back",
              "keywords": ["披风", "尾", "长摆", "cape", "cloak"], "hint": "偏软的拖尾"},
     "ahoge": {"tile": "呆毛", "label": "呆毛 / 触角", "type": "phys", "soft": 0.45, "damp": 0.16, "amp": 1.1, "spread": 0.0, "layer": "front",
               "keywords": ["呆毛", "触角", "ahoge", "antenna"], "hint": "根部硬、梢弹得久，晃几下才停。适合呆毛、触角"},
-    "pendulum": {"tile": "挂饰", "label": "挂饰 / 铃铛", "type": "phys", "soft": 0.5, "damp": 0.12, "amp": 0.7, "spread": 0.0, "layer": "front",
+    "pendulum": {"tile": "挂饰", "label": "挂饰 / 铃铛", "type": "phys", "rigid": True, "soft": 0.5, "damp": 0.12, "amp": 0.7, "max_deg": 18, "layer": "front",
                  "keywords": ["挂饰", "铃", "耳坠", "吊坠", "charm", "bell", "pendant"], "hint": "像钟摆来回晃，慢慢衰减。适合铃铛、耳坠、吊坠"},
     "cape3d": {"tile": "立体飘", "label": "披风 / 围巾（立体）", "type": "phys", "soft": 0.75, "amp": 0.9, "spread": 0.1, "depth": 0.8, "layer": "back",
                "keywords": ["围巾", "scarf"], "hint": "大幅度飘，还会朝前后甩（假 3D）。适合披风、围巾、长飘带"},
@@ -46,6 +50,9 @@ PRESETS = {
     "blink_sleepy": {"tile": "困倦眼", "label": "困倦眼", "type": "blink", "style": "sleepy", "eye": True, "layer": "front", "keywords": [], "hint": "平时半睁着，偶尔闭上"},
     "twinkle": {"tile": "闪光", "label": "闪光 / 闪烁", "type": "twinkle", "rate": 2, "phase": 0.0, "layer": "front",
                 "keywords": ["闪", "高光", "宝石", "星", "gem", "star", "spark"], "hint": "高光、宝石、星星一闪一闪（只换成调色板里更亮的颜色）"},
+    "squeeze": {**_PRESS, "axis": "x", "tile": "横向夹紧", "label": "挤压回弹", "keywords": ["挤压", "squeeze"]},
+    "press": {**_PRESS, "axis": "y", "tile": "向下压扁", "label": "向下压扁", "keywords": ["压扁"]},
+    "dent": {**_PRESS, "axis": "z", "tile": "正面按压", "label": "正面按压", "keywords": ["按压"]},
     "none": {"tile": "不动", "label": "不动", "type": "none", "amp": 0, "freq": 1, "phase": 0.0, "lag": 0.0, "gain": 1.0, "segments": 1, "layer": "front", "keywords": [], "hint": ""},
     # legacy keys (older saved rigs)
     "hair_sway": {"label": "头发摆动（旧）", "type": "swing", "amp": 3, "freq": 1, "phase": -0.9, "lag": -0.7, "gain": 1.3, "segments": 3, "layer": "back", "keywords": []},
@@ -78,6 +85,9 @@ ALGOS = {
     "pulse": {"tile": "抖动", "hint": "大部分时间不动，偶尔抖两下，绕固定轴。适合猫耳。"},
     "float": {"tile": "浮动", "hint": "整体上下缓缓浮动，不跟随身体。适合爱心、光点。"},
     "twinkle": {"tile": "闪光", "hint": "高光、宝石、星星一闪一闪（只换成调色板里更亮的颜色）。"},
+    "squeeze": {"tile": "横向夹紧", "hint": "两侧往中间夹，上下鼓起。把一起受力的部分圈在同一个部件里。"},
+    "press": {"tile": "向下压扁", "hint": "底边固定，顶部往下压，两侧向外鼓起。适合落地回弹。"},
+    "dent": {"tile": "正面按压", "hint": "从正面按入，轮廓向四周扩张。打开光影能看到中心凹下去。"},
     "blink": {"tile": "眨眼", "hint": "自动闭眼再睁开，还可以左右瞟一眼（眼神）。部件要选在两只眼睛上，样式可以换。"},
     "head": {"tile": "头部微动", "hint": "整个头作为一块，比身体慢半拍、轻轻点头或左右晃，都是整像素移动，不会糊。头发、耳朵、发饰这些根部在头上的部件会跟着头走，软的还会被头带得甩一下。"},
     "none": {"tile": "不动", "hint": "这个部件不动。"},

@@ -162,6 +162,8 @@
   .tile .timg{width:100%;height:68px;display:flex;align-items:center;justify-content:center;background:var(--bg-0);overflow:hidden;color:var(--fg-3);font-size:11px;
     clip-path:var(--px);box-shadow:inset 0 0 0 1px var(--line)}
   .tile .timg img{max-width:100%;max-height:68px;image-rendering:pixelated;opacity:.6}
+  #tiles:has([data-k=squeeze]) .timg{height:52px}
+  #tiles:has([data-k=squeeze]) .timg img{max-height:52px}
   .tile:hover .timg img{opacity:.9}
   .tile.on{color:var(--acc)} .tile.on .timg{box-shadow:inset 0 0 0 2px var(--acc);background:#1d1810} .tile.on .timg img{opacity:1}
   #styleTiles .timg{height:96px} #styleTiles .timg img{max-height:96px}
@@ -240,7 +242,7 @@
     <label>颜色 <span id="inkSw" title="当前颜色（在右侧色板里点，或用吸管）"></span></label>
     <label>显示 <select id="lview"><option value="dim">其他图层变淡</option><option value="all">全部正常</option><option value="solo">只看当前图层</option></select></label>
     <button id="l_body" class="sm" title="编辑抠走部件后剩下的底图"><i data-i="body"></i>身体图层</button>
-    <button id="l_fill" class="sm" title="部件抠走后露出的空洞，自动用附近颜色补上"><i data-i="fill"></i>自动补洞</button>
+    <button id="l_fill" class="sm" title="沿着已有的色块和线条补上部件遮住的地方"><i data-i="fill"></i>自动补洞</button>
     <button id="l_reset" class="sm" title="丢掉当前图层的手改，还原成刚抠出来的样子"><i data-i="refresh"></i>还原图层</button>
     <span id="layerInfo" class="mut"></span>
   </span>
@@ -989,27 +991,32 @@ function deleteSelection(){
   for(let i=0;i<c.length;i++) if(c[i] >= 0 && inSel(i)){ c[i] = -1; n++; }
   setContent(p, c); lFloat = null; renderParts(); layerInfo(); draw(); autoPreview(); status(`已删除框选里的 ${n} 个像素`);
 }
-/* Fill what the cut parts were hiding: every hole pixel takes the nearest body colour, preferring real surface
-   colours over the dark outline that usually runs along the cut. */
-function fillHoles(){
-  const W = img.width, H = img.height, n = W*H, body = bodyContent();
-  const hole = new Uint8Array(n); let todo = 0;
-  for(let i=0;i<n;i++) if(body[i] < 0 && spriteRGB(i) >= 0 && !(bodyOv && bodyOv[i] === -1)){ hole[i] = 1; todo++; }
-  if(!todo){ status('身体图层上没有需要补的洞'); return; }
-  lFloat = null; lSnap(); const ov = ownBody(), luma = v => 0.299*((v>>16)&255)+0.587*((v>>8)&255)+0.114*(v&255);
-  for(const pass of [0,1]){                       // 0: light sources, may cross up to 3 outline pixels; 1: whatever is left
-    const carry = new Int32Array(n).fill(-1), depth = new Uint8Array(n), q = [];
-    for(let i=0;i<n;i++) if(body[i] >= 0 && (pass || luma(body[i]) >= 70)){ carry[i] = body[i]; q.push(i); }
-    for(let h=0;h<q.length;h++){ const i = q[h], x = i%W, y = (i/W)|0;
-      for(const j of [x>0?i-1:-1, x<W-1?i+1:-1, y>0?i-W:-1, y<H-1?i+W:-1]){
-        if(j < 0 || carry[j] >= 0) continue;
-        if(hole[j]){ carry[j] = carry[i]; depth[j] = depth[i]; ov[j] = carry[i]; body[j] = carry[i]; hole[j] = 0; todo--; q.push(j); }
-        else if(!pass && body[j] >= 0 && depth[i] < 3){ carry[j] = carry[i]; depth[j] = depth[i]+1; q.push(j); }
-      } }
-    if(!todo) break;
+async function fillHoles(){
+  const button = $('l_fill');
+  if(button.disabled || !spritePath) return;
+  const repairSpec = () => ({
+    sprite: spritePath,
+    parts: parts.filter(isLayer).map(p=>({name:p.name, mask:p.mask, motion:{type:p.motion.type}})),
+    body_ov: bodyOv ? encPx(bodyOv, -2) : undefined,
+  });
+  const spec = repairSpec(), before = JSON.stringify(spec), image = img;
+  button.disabled = true;
+  try{
+    const {pixels} = await api('/api/fill', {spec});
+    if(img !== image || mode !== 'layer' || lDrag || JSON.stringify(repairSpec()) !== before) return;
+    if(!pixels.length){ status('身体图层上没有可自动补的洞'); return; }
+    histNow();
+    lFloat = null; lSnap();
+    const ov = ownBody(), W = img.width;
+    for(const [x,y,c] of pixels) ov[y*W+x] = c;
+    bodySel = true; renderParts(); layerInfo(); draw(); autoPreview();
+    histNow();
+    status('已自动补上被部件挡住的地方（补得不好的地方：选中「身体」图层，用吸管 + 画笔改）');
+  }catch(err){
+    status(`自动补洞失败：${err.message}`);
+  }finally{
+    button.disabled = false;
   }
-  bodySel = true; renderParts(); layerInfo(); draw(); autoPreview();
-  status('已自动补上被部件挡住的地方（补得不好的地方：选中「身体」图层，用吸管 + 画笔改）');
 }
 function setInk(v){ ink = v; $('inkSw').style.background = $('fInk').style.background = '#'+v.toString(16).padStart(6,'0');
   document.querySelectorAll('#pal i').forEach(el=>el.style.outline = (+el.dataset.c===v) ? '2px solid #fff' : ''); }
@@ -1124,12 +1131,13 @@ function splitChain(i,n){
   parts.splice(i,1,...out); cur = i; renderParts(); draw(); status('已把“'+p.name+'”切成 '+out.length+' 段链，后面的段会延迟摆动');
 }
 /* One tile per algorithm. What a part is (hair, skirt, tail ...) is only a set of numbers of the same spring: sliders. */
-const ALGO_ORDER = ['follow','rigid','pulse','float','twinkle','none'], EYE_ORDER = ['blink','none'], HEAD_ORDER = ['head','none'];
-const ALGO_PRESET = {follow:'hair_long', rigid:'wave', pulse:'ear_twitch', float:'float', twinkle:'twinkle', blink:'blink', head:'head', none:'none'};
+const ALGO_ORDER = ['follow','rigid','pulse','squeeze','press','dent','float','twinkle','none'], EYE_ORDER = ['blink','none'], HEAD_ORDER = ['head','none'];
+const ALGO_PRESET = {follow:'hair_long', rigid:'wave', pulse:'ear_twitch', squeeze:'squeeze', press:'press', dent:'dent', float:'float', twinkle:'twinkle', blink:'blink', head:'head', none:'none'};
 const isEye = p => p.motion.type === 'blink' || /眼|eye/i.test(p.name);
 const isHead = p => p.motion.type === 'head' || /头部|脑袋|head/i.test(p.name);
 const hasHead = () => parts.some(q=>q.motion.type==='head' && q.mask.length);
 function algoOf(p){ const m = p.motion;
+  if(m.type==='squeeze') return m.axis==='z' ? 'dent' : m.axis==='y' ? 'press' : 'squeeze';
   if(m.type==='blink') return 'blink'; if(m.type==='head') return 'head'; if(m.type==='twinkle') return 'twinkle'; if(m.type==='none') return 'none'; if(m.type==='wave') return 'float';
   if(m.type==='swing') return m.shape==='pulse' ? 'pulse' : 'rigid'; return m.rigid ? 'rigid' : 'follow'; }
 const tileEntries = p => (isEye(p) ? EYE_ORDER : isHead(p) ? HEAD_ORDER : ALGO_ORDER).filter(k=>ALGOS[k]).map(k=>[k, ALGOS[k]]);
@@ -1172,9 +1180,17 @@ function applyStyle(key){
 }
 function clearStyle(){ if(styleKey){ styleKey = ''; renderStyleTiles(); } }
 $('styleTiles').addEventListener('click', e=>{ const t = e.target.closest('.tile'); if(t) applyStyle(t.dataset.k); });
+// Compare directions with the same force, timing, lighting and layer as the current press.
+function pressureVariant(p, pr){
+  if(pr.type!=='squeeze') return null;
+  const m = p.motion.type==='squeeze' ? p.motion : {};
+  return {type:'squeeze', axis:pr.axis, amount:m.amount ?? pr.amount, bulge:m.bulge ?? pr.bulge,
+    hold:m.hold ?? pr.hold, phase:m.phase ?? pr.phase, lighting:m.lighting ?? pr.lighting};
+}
 function variantFor(p, algo){
   const same = algoOf(p) === algo, pr = PRESETS[ALGO_PRESET[algo]], {label, keywords, hint, segments, layer, tile, eye, ...mo} = pr;
   const v = {key:algo, layer: same ? p.layer : layer, pivot:p.pivot.slice(), root:p.root, tip:p.tip, motion: same ? JSON.parse(JSON.stringify(p.motion)) : {...mo}};
+  if(pr.type==='squeeze'){ v.motion = pressureVariant(p, pr); v.layer = p.layer; }
   if(v.motion.type==='phys' || v.motion.type==='swing'){
     const t = {mask:p.mask, px:p.px, _pxMask:p._pxMask, root:null, tip:null}; autoArrow(t, (v.motion.rigid || v.motion.type==='swing') ? 'largest' : undefined);      // the guess the real part would get
     if(!(same && !p.arrowAuto && p.root && p.tip)){ v.root = t.root; v.tip = t.tip; }
@@ -1201,7 +1217,14 @@ function selectPart(i){
   document.querySelectorAll('#parts .part').forEach(el=>{ const on = el.dataset.i === String(i); el.classList.toggle('sel', on); const c = el.querySelector('.chip'); if(c) c.classList.toggle('acc', on); });
   layerInfo(); renderMotion(); draw(); tilesDirty();
 }
-function chooseAlgo(p, algo){ if(algoOf(p) === algo) return; applyPreset(p, ALGO_PRESET[algo]); advSig = ctlSig = ''; renderParts(); draw(); autoPreview(); }
+function chooseAlgo(p, algo){
+  if(algoOf(p) === algo) return;
+  const preset = ALGO_PRESET[algo], press = pressureVariant(p, PRESETS[preset]);
+  if(press){ p.preset = preset; p.motion = press; }
+  else applyPreset(p, preset);
+  advSig = ctlSig = ''; renderParts(); draw(); autoPreview();
+  if(press) $('ctl').scrollIntoView({block:'nearest'});
+}
 /* A small picture of a part's own pixels (integer scale, fits 28x28), cached until the part changes. */
 const thumbCache = new WeakMap();
 function partThumb(p){
@@ -1261,6 +1284,9 @@ function renderParts(){
 }
 /* The numbers behind the algorithms. Each field: slider label, end labels, range, how to read / write it in part.motion. */
 const FIELDS = {
+  amount:{label:'挤压力度', min:0, max:6, step:1, unit:' px', get:m=>m.amount ?? 3, set:(m,v)=>{ m.amount = v; }, tip:'横向为每侧内收量，向下为顶部下压量，正面为向四周扩张量。小部件会限制压缩。'},
+  bulge: {label:'鼓起幅度', min:-1, max:6, step:1, get:m=>m.bulge ?? -1, set:(m,v)=>{ m.bulge = v; }, format:v=>v < 0 ? PB.t('自动') : v + ' px', tip:'最左端按像素面积自动补偿。往右拖，指定每侧鼓起的像素数。'},
+  hold:  {label:'压住停顿', min:0, max:60, step:5, unit:'%', get:m=>m.hold ?? 25, set:(m,v)=>{ m.hold = v; }, tip:'压到最紧后停留多久，按整个循环的比例计算。帧数少时相邻档可能相同。'},
   soft:  {label:'软硬', lo:'偏硬', hi:'偏软', min:0, max:1, step:0.05, get:m=>m.soft ?? 0.5, set:(m,v)=>{ m.soft = v; }, tip:'越软：末端甩得越远、越慢、越容易甩过头'},
   amp:   {label:'幅度', lo:'小', hi:'大', min:0, max:2.5, step:0.05, get:m=>m.amp ?? 1, set:(m,v)=>{ m.amp = v; }, tip:'整体动得有多大'},
   damp:  {label:'余震', lo:'很快停', hi:'晃很久', min:0, max:1, step:0.05, get:m=>m.damp == null ? 0 : Math.max(0, Math.min(1, (0.55-m.damp)/0.45)),
@@ -1278,17 +1304,21 @@ const FIELDS = {
   hnod:  {label:'点头', lo:'无', hi:'大', min:0, max:2, step:1, unit:'px', get:m=>m.nod ?? 0, set:(m,v)=>{ m.nod = v; }, tip:'呼气时头比身体多往下沉几个像素，像轻轻点头'},
   hsway: {label:'左右晃', lo:'无', hi:'大', min:0, max:2, step:1, unit:'px', get:m=>m.sway ?? 0, set:(m,v)=>{ m.sway = v; }, tip:'一个循环里头往左、往右各挪一下'},
 };
-const CTL = {follow:['soft','amp','damp','spread','depth'], rigid:['soft','amp','maxdeg'], swing:['swamp','phase'], float:['flamp','fllift','phase'], twinkle:['rate','phase'], blink:[], head:['hlag','hnod','hsway','phase'], none:[]};
+const CTL = {follow:['soft','amp','damp','spread','depth'], rigid:['soft','amp','maxdeg'], swing:['swamp','phase'], float:['flamp','fllift','phase'], twinkle:['rate','phase'], blink:[], head:['hlag','hnod','hsway','phase'], none:[],
+  squeeze:['amount','bulge','hold','phase'], press:['amount','bulge','hold','phase'], dent:['amount','hold','phase']};
 const fmtv = v => +(+v).toFixed(2);
+const fieldValue = (f, v) => f.format ? f.format(v) : fmtv(v) + (f.unit || '');
 const dirText = m => (m.rigid ? m.dir === -1 : (m.amp ?? 0) < 0) ? '反向' : '正向';
 let ctlSig = '', advSig = '';
 function buildCtl(p, algo){
-  const m = p.motion, key = m.type==='swing' ? 'swing' : algo, ctl = $('ctl'), sig = [cur, algo, key, m.type, (p.lids || []).length].join('|');
+  const m = p.motion, key = m.type==='swing' ? 'swing' : algo, ctl = $('ctl'), sig = [cur, algo, key, m.type, m.lighting, (p.lids || []).length].join('|');
   if(sig === ctlSig) return;                                          // never rebuild a slider the user may be dragging
   ctlSig = sig;
   let h = '';
+  if(m.type==='squeeze') h += `<div class="crow" title="光影只用部件已有的颜色。单色部件建议选「仅形变」。"><span class="cl">光影</span><select data-c="lighting" aria-label="光影"><option value="shade">形变和光影</option><option value="off">仅形变</option><option value="only">仅光影 · 锁定轮廓</option></select></div>`;
   (CTL[key] || []).forEach(k=>{ const f = FIELDS[k], v = f.get(m);
-    h += `<div class="crow" title="${esc(f.tip||'')}"><span class="cl">${f.label}</span><small>${f.lo||''}</small><input type="range" data-f="${k}" min="${f.min}" max="${f.max}" step="${f.step}" value="${v}"><small>${f.hi||''}</small><span class="cv mut">${fmtv(v)}${f.unit||''}</span></div>`; });
+    if(k==='bulge' && m.lighting==='only') return;
+    h += `<div class="crow" title="${esc(f.tip||'')}"><span class="cl">${f.label}</span><small>${f.lo||''}</small><input type="range" aria-label="${f.label}" data-f="${k}" min="${f.min}" max="${f.max}" step="${f.step}" value="${v}"><small>${f.hi||''}</small><span class="cv mut">${fieldValue(f,v)}</span></div>`; });
   if(key==='rigid' || key==='swing') h += `<div class="crow" title="手臂转的方向不对，点一下反过来"><span class="cl">转动方向</span><button data-act="dir" class="sm">⇄ 反转</button><small class="dirv" style="width:auto">当前：${dirText(m)}</small></div>`;
   if(key==='swing') h += `<div class="crow"><span class="cl">节奏</span><select data-c="freq"><option value="1">一个循环 1 次</option><option value="2">一个循环 2 次</option></select><label><input type="checkbox" data-c="pulse"> 偶尔一抖</label></div>`;
   if(key==='float') h += `<div class="crow"><span class="cl">速度</span><select data-c="freq"><option value="1">1×</option><option value="2">2×</option></select></div>`;
@@ -1296,17 +1326,19 @@ function buildCtl(p, algo){
     + `<div class="crow" title="眼珠往旁边挪一个像素，空出来的地方补成眼白。眼睛里要有眼白（浅色像素）才看得出来"><span class="cl">眼神</span><select data-c="look"><option value="none">一直看前面</option><option value="both">左右瞟一眼</option><option value="left">往左看一会</option><option value="right">往右看一会</option></select></div>`
     + `<div class="crow" title="自动算出来的闭眼不顺眼时（斜着的眼睛、特殊画风），自己顺着每只眼睛画一条弧线：闭眼时眼皮就落在这条线上，半闭时落在一半的位置"><span class="cl">闭眼线</span><button data-act="lid" class="sm">${PXI.icon('pencil')}手画</button><button data-act="lidclear" class="sm"${(p.lids && p.lids.length) ? '' : ' disabled'}>清除</button><small style="width:auto">${(p.lids && p.lids.length) ? '已画 ' + p.lids.length + ' 条' : '自动'}</small></div>`;
   ctl.innerHTML = h;
+  ctl.querySelectorAll('[data-c=lighting]').forEach(e=>e.value = m.lighting || 'shade');
   ctl.querySelectorAll('[data-c=look]').forEach(e=>e.value = m.look || 'none');
   ctl.querySelectorAll('[data-c=freq]').forEach(e=>e.value = String(m.freq || 1));
   ctl.querySelectorAll('[data-c=pulse]').forEach(e=>e.checked = m.shape === 'pulse');
   ctl.querySelectorAll('[data-c=style]').forEach(e=>e.value = m.style || 'normal');
 }
 $('ctl').addEventListener('input', e=>{ const el = e.target; if(!el.dataset.f || cur < 0) return;
-  const f = FIELDS[el.dataset.f], m = parts[cur].motion; f.set(m, +el.value); el.parentElement.querySelector('.cv').textContent = fmtv(f.get(m)) + (f.unit || ''); draw(); autoPreview(); });
+  const f = FIELDS[el.dataset.f], m = parts[cur].motion; f.set(m, +el.value); el.parentElement.querySelector('.cv').textContent = fieldValue(f,f.get(m)); draw(); autoPreview(); });
 $('ctl').addEventListener('change', e=>{ const el = e.target, c = el.dataset.c; if(!c || cur < 0) return; const m = parts[cur].motion;
   if(c==='freq') m.freq = +el.value; else if(c==='pulse') m.shape = el.checked ? 'pulse' : 'sin';
   else if(c==='style'){ if(el.value === 'normal') delete m.style; else m.style = el.value; }
   else if(c==='look'){ if(el.value === 'none') delete m.look; else m.look = el.value; }
+  else if(c==='lighting'){ m.lighting = el.value; buildCtl(parts[cur], algoOf(parts[cur])); }
   draw(); autoPreview(); });
 $('ctl').addEventListener('click', e=>{ const b = e.target.closest('[data-act=dir]'); if(!b || cur < 0) return; const m = parts[cur].motion;
   if(m.rigid) m.dir = m.dir === -1 ? 1 : -1; else m.amp = -(m.amp ?? 0);
@@ -1449,6 +1481,7 @@ const PART_TYPES = [
   {label:'手臂', name:'手臂', preset:'wave', tip:'绕固定点整体转，由呼吸和晃动带动'},
   {label:'耳朵', name:'耳朵', preset:'ear_twitch', tip:'大部分时间不动，偶尔抖两下'},
   {label:'挂饰 / 铃铛', name:'挂饰', preset:'pendulum', tip:'像钟摆来回晃，慢慢衰减'},
+  {label:'挤压回弹', name:'挤压回弹', preset:'squeeze', tip:'圈出受力区域和描边，在属性里选横向、向下或正面按压'},
   {label:'闪光（宝石 / 星星）', name:'闪光', preset:'twinkle', tip:'一闪一闪，只换成调色板里更亮的颜色'},
   {label:'漂浮物 / 爱心', name:'漂浮物', preset:'float', tip:'整体上下缓缓浮动'},
   {label:'其他（先不选动作）', name:'部件', preset:'', tip:'默认跟随身体，之后在动作区自己选'},
@@ -1672,6 +1705,9 @@ function partFromSaved(p, i){
   const o = Object.assign(newPart(p.name), {color:COLORS[i%COLORS.length], mask:p.mask, pivot:p.pivot, layer:p.layer||'front',
     motion:p.motion, parent:p.parent||null, preset:p.preset||'',
     root:p.root||null, tip:p.tip||null, path:p.path||null, lids:p.lids||null, breath:(p.breath===true||p.breath===false) ? p.breath : undefined, head:(p.head===true||p.head===false) ? p.head : undefined, arrowAuto: p.arrowAuto!==undefined ? !!p.arrowAuto : !(p.root&&p.tip)});
+  if(p.preset==='pendulum' && p.motion.type==='phys' && p.motion.rigid == null){
+    o.motion = {...p.motion, rigid:true, max_deg:p.motion.max_deg ?? 18};
+  }
   if(Array.isArray(p.keys) && p.keys.length) o.keys = p.keys.map(k=>({...k}));
   if(p.follow != null) o.follow = +p.follow;
   if(p.segs) o.segs = +p.segs;
@@ -2296,7 +2332,7 @@ $('m_frame').onclick = ()=>setMode(mode === 'frame' ? 'cut' : 'frame');
    Pose & keyframes: drag a part on a frame to turn it about its pivot or move it; the pose is kept as a key on that
    generated frame (part.keys). Between keys the engine tweens; physics parts trail behind the posed motion.
    ===================================================================================== */
-const POSABLE = ['swing', 'none', 'track', 'wave', 'phys'];
+const POSABLE = ['swing', 'none', 'track', 'wave', 'phys', 'squeeze'];
 var pDrag = null, pPending = null, pToolV = 'rot';   // var: setMode() may run before this line
 /* "整个角色": the whole character as one more thing to pose. It only moves (whole pixels): the weight shifting back before a
    blow, the lunge into it. Its keys are rootKeys (spec.root_keys); the engine moves every frame by them and the physics

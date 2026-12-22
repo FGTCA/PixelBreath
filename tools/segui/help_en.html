@@ -49,7 +49,7 @@
 <ol>
 <li>Click <b>New</b> in the “Parts” panel on the right and pick what it is (eyes, bangs, ponytail, skirt, tail, arm…): the name and motion are set up for you.</li>
 <li>Click with the <b>Smart wand</b> (<kbd>Q</kbd>) on the left: a whole piece (the connected area of one group of shades, outline included) is added at once. Too much? Lower the “Range” at the top; too little? Raise it (or Alt+wheel on the picture). To select one colour at a time, use the plain <b>Magic wand</b> (<kbd>W</kbd>). Fill in the rest with <b>Add pixels / Remove pixels</b>.</li>
-<li>Pick a <b>motion</b> in the “Properties” panel on the right. There are only a few tiles, and each is a <b>genuinely different algorithm</b> (the tiles show your own part moving): Physics follow, Swing, Twitch, Float, Twinkle, and Blink for eyes. Then fine-tune it with the sliders below.</li>
+<li>Pick a <b>motion</b> in “Properties” on the right. The tiles preview Physics follow, Swing, Twitch, Squeeze, Float, Twinkle and more on the selected part. Eyes can blink. Fine-tune the motion with the sliders below.</li>
 <li>Repeat until everything that should move has its part. Watch the small “Preview” window at the top right of the canvas.</li>
 </ol>
 
@@ -95,8 +95,12 @@
 <p>When you change a part or a slider, the preview keeps playing from the current frame instead of jumping back to the start.</p>
 
 <h2>A few ideas</h2>
+<h3>Squash and stretch</h3>
+<p>Select the area and its outline together. <b>Squeeze</b> pulls the sides in and pushes the top and bottom out. <b>Squash down</b> keeps the bottom in place as the top sinks and the sides spread. <b>Front press</b> expands the outline and shades the centre to suggest a dent. Click another tile to change direction.</p>
+<p>Try 9 frames, 3 px of force and a 25% hold. Use the same time offset for parts that move together. Slide <b>Bulge</b> all the way left to approximate the original pixel area, or set 0 to 6 px per side. Front press uses Force for expansion. Small parts have a compression limit. Add canvas padding for large movements.</p>
+<p>Choose <b>Shading only · fixed outline</b> to keep the silhouette. Shading uses existing colours inside the part and may have little effect on thin or solid-colour selections. Choose <b>Shape only</b> for busy patterns. To move other parts along with this one, include them in the selection or add their own pose keys.</p>
 <h3>Physics follow (hair, skirts, ribbons, tails, ahoge, bells…)</h3>
-<p>These do not loop a fixed clip: they follow the body's breathing and sway like springs. Hair, ribbons, skirts, ahoge and bells all use <b>the same algorithm</b>; only the sliders differ: <b>Softness</b> (how far the tip swings), <b>Strength</b>, <b>Ringing</b> (how long it wobbles before stopping; raise it for ahoge and bells), <b>Ripple</b> (rises and falls across the width, for skirts) and <b>Depth</b> (swings forward and back). All you decide is where it “hangs” (the start of the arrow).</p>
+<p>Parts follow the character's breathing and sway like springs. Long hair and ribbons swing sideways along their bones, skirts ripple below a fixed waistline, and bells turn around their pivot. Adjust <b>Softness</b> and <b>Ringing</b> for spring response, <b>Ripple</b> for a delay across the hem, and <b>Depth</b> to swing in and out. Set an accessory's <b>Parent segment</b> to the part that carries it, such as a hair clip on a ponytail.</p>
 <h3>Swing (arms) and Twitch (cat ears)</h3>
 <p>Things that do not bend turn around a <b>fixed pivot</b>. The pivot is the white circle with a cross on the picture; drag it to move it. Turning the wrong way? Click “⇄ Flip” in the properties.</p>
 <h3>Breathing body</h3>

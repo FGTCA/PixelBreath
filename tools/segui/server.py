@@ -346,6 +346,11 @@ class H(BaseHTTPRequestHandler):
                 out.mkdir(parents=True, exist_ok=True)
                 (out / name).write_bytes(base64.b64decode(data["data"].split(",")[-1]))
                 return self.send(200, {"path": f"data/inputs/uploads/{name}"})
+            if self.path == "/api/fill":
+                spec = data["spec"]
+                check_sprite(spec["sprite"])
+                spec["sprite"] = str(ROOT / spec["sprite"])
+                return self.send(200, {"pixels": sprite_rig.repair_body(spec)})
             if self.path == "/api/export":
                 spec = data["spec"]
                 check_sprite(spec["sprite"])

@@ -20,5 +20,8 @@ logs/
 .webview/
 .samples_installed
 
+# Local experimental projects have their own code, launchers and project libraries.
+/rig3d_studio/
+
 # local editor / agent settings (machine-specific paths)
 .claude/
