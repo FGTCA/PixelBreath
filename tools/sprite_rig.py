@@ -1139,7 +1139,316 @@ def _wave_geometry(shape, packed_mask, pivot, axis_deg):
     return P, a, t, L
 
 
-def wave_part(g0, mask, mo, pivot, t):
+def natural_widths(rows, ys, widths):
+    """Fit measured widths before filling gaps. Missing rows are not evidence."""
+    # Estimate direction from the ends, ignoring one stray endpoint pixel.
+    head, tail = np.median(widths[:3]), np.median(widths[-3:])
+    if head == tail:
+        # Preserve sustained swells, reject short isolated lumps.
+        window = min(5, (len(widths)-1)//2)
+        padded = np.pad(widths, window, mode="edge")
+        fit = np.median(np.lib.stride_tricks.sliding_window_view(padded, 2*window+1), axis=1)
+    else:
+        # Pool adjacent violations of the observed taper, weighting each
+        # original cross-section once. Reverse for decreasing strokes.
+        reverse = head > tail
+        blocks = []
+        for width in (widths[::-1] if reverse else widths):
+            total, count = width, 1
+            while blocks and blocks[-1][0]*count > total*blocks[-1][1]:
+                value, n = blocks.pop()
+                total += value
+                count += n
+            blocks.append((total, count))
+        fit = [total/count for total, count in blocks for _ in range(count)]
+        if reverse:
+            fit.reverse()
+    dense = np.interp(rows, ys, fit)
+    smooth = np.convolve(np.pad(dense, 2, mode="edge"), [1,2,3,2,1], "valid")/9
+    return np.rint(smooth).astype(int)
+
+
+def stroke_voids(ys, spacing, strength=1., origin=0):
+    """Keep the density budget, but grow contiguous runs in long gaps."""
+    sparse = len(ys) / (ys[-1] - ys[0] + 1) < 0.8
+    voids = set()
+    for a, b in zip(ys, ys[1:]):
+        gap = b-a-1
+        if gap <= 0:
+            continue
+        if isinstance(spacing, int):
+            count = round(gap*max(0, min(100, spacing))/100)
+        elif spacing == "keep":
+            count = 0
+        elif spacing == "solid" or (not sparse and gap <= 4):
+            count = gap
+        else:
+            count = gap//3
+        # Use the same row thresholds as the original fade, but apply them
+        # to length, so the disappearing pixels cannot perforate a stroke.
+        filled = {a + round(k*(gap+1)/(count+1)) for k in range(1, count+1)}
+        if strength < 1:
+            filled = {y for y in filled if (y-origin)*0.61803398875 % 1 < strength}
+        if gap >= 5 and count >= 2:
+            length = len(filled)
+            if count >= 8 and gap-count >= 2:
+                # Extend both ends with a slightly longer trailing run.
+                first = round(length*3/8)
+                filled = set(range(a+1, a+1+first)) | set(range(b-length+first, b))
+            else:
+                start = a+1+(gap-length)//2
+                filled = set(range(start, start+length))
+        voids.update(y for y in range(a+1, b) if y not in filled)
+    return voids
+
+
+def guide_trace(handles, vertical, field=None, offset=0):
+    """Sample a quadratic through the dragged midpoint, rounding only at output."""
+    a, m, b = np.asarray(handles, dtype=float)
+    axis = int(vertical)
+    t = np.linspace(0, 1, max(3, int(abs(b[axis]-a[axis])*2)+1))[:, None]
+    xy = a + t*(b-a) + 4*t*(1-t)*(m-(a+b)/2)
+    if field is not None:
+        h, w = field[0].shape
+        x,y = np.rint(xy+offset).astype(int).T
+        x,y = x.clip(0,w-1), y.clip(0,h-1)
+        drift = np.column_stack([f[y,x] for f in field])
+        xy += drift
+        # Follow-through: retain the root direction as the tip swings.
+        # A rigid translation must not introduce any bend.
+        cross = 1-axis
+        limit = min(2.5, abs(b[axis]-a[axis])*.06)
+        # The more stationary end acts as the root. Blend through ties so
+        # opposite endpoint velocities cannot suddenly flip the bend.
+        balance = np.clip(np.linalg.norm(drift[0])-np.linalg.norm(drift[-1]), -1., 1.)
+        lag = np.clip(.48*balance*(drift[-1,cross]-drift[0,cross]), -limit, limit)
+        xy[:,cross] += lag*4*t[:,0]*(1-t[:,0])
+    if xy[0,axis] > xy[-1,axis]:
+        xy = xy[::-1]
+    if np.any(np.diff(xy[:,axis]) < 0):
+        # A folded path cannot be represented as one position per scanline.
+        return {}
+    rows = np.arange(round(xy[0,axis]), round(xy[-1,axis])+1)
+    return dict(zip(rows, np.interp(rows, xy[:,axis], xy[:,1-axis])))
+
+
+def protect_curves(piece, pal, gap=8, mode="natural", spacing="solid", dots=None, overrides=None, paths=None, origin=0, guides=None, strength=1.):
+    """Join thin dark strokes between matching banks, without crossing a mask edge."""
+    out = piece.copy()
+    light = np.asarray(pal, float) @ [0.299, 0.587, 0.114]
+    candidates = []
+    manual = []
+    traces = {}
+    for src, dst in ((piece, out), (piece.T, out.T)):
+        # Scan both orientations. Follow only 1-4 cell valleys in a uniform field.
+        tracks = []
+        active = {}
+        points = []
+        for width in range(1, min(5, src.shape[1]-1)):
+            bank, ink, other = src[:, :-width-1], src[:, 1:-width], src[:, width+1:]
+            ok = (bank >= 0) & (ink >= 0) & (bank == other) & (light[bank] - light[ink] >= 9)
+            for k in range(1, width):
+                ok &= ink == src[:, 1+k:k-width]
+            for y, x in zip(*np.nonzero(ok)):
+                points.append((int(y), int(x)+1, width, int(ink[y,x]), int(bank[y,x])))
+        # Manually indicated spans can group sparse fragments that would
+        # otherwise fall below the automatic length and continuity thresholds.
+        for name, hint in (guides or {}).items():
+            if not name.startswith("span:"):
+                continue
+            a, b = hint["span"]
+            vertical = abs(a[1]-b[1]) >= abs(a[0]-b[0])
+            if vertical != (dst is out):
+                continue
+            (x0,y0),(x1,y1) = sorted((a,b) if vertical else (a[::-1],b[::-1]), key=lambda q:q[1])
+            if y1 == y0:
+                continue
+            trace = {}
+            if hint.get("handles") and not hint.get("width"):
+                trace = {v if vertical else u: u if vertical else v for u,v in hint.get("cells", [])}
+                traces[name] = hint.get("_trace") or guide_trace(hint["handles"], vertical)
+            groups = {}
+            for y,x,w,ink,bank in points:
+                row = y-origin
+                if not y0 <= row <= y1:
+                    continue
+                expected = origin+trace.get(row, x0+(row-y0)*(x1-x0)/(y1-y0))
+                delta = abs(x+(w-1)/2-expected)
+                if delta <= 2.5:
+                    group = groups.setdefault((ink,bank), {})
+                    if y not in group or delta < group[y][0]:
+                        group[y] = (delta,x,w)
+            if groups:
+                (ink,bank), group = max(groups.items(), key=lambda item: (len(item[1]),-sum(v[0] for v in item[1].values())))
+                if len(group) >= 2:
+                    track = [(y,group[y][1],group[y][2]) for y in sorted(group)]
+                    manual.append((track,ink,bank,vertical,name))
+        for y, x, width, ink, bank in sorted(points):
+            key = ink, bank
+            live = [t for t in active.get(key, []) if y - t[-1][0] <= gap+1]
+            active[key] = live
+            # Prefer adjacent evidence. Never guess between equally close folds.
+            choices = []
+            for t in live:
+                yy, xx, prev_width = t[-1]
+                dy, dx = y-yy, abs(x-xx + (width-prev_width)/2)
+                if dy and dx <= max(2.5, 1+dy/3):
+                    # Reject the whole bridge if any intervening row is
+                    # transparent, highlighted or already part of another line.
+                    if all((src[yy+k, j-1:j+2] == bank).all()
+                           for k in range(1, dy)
+                           for j in [round(xx + (x-xx)*k/dy)]):
+                        choices.append((dy + dx, t))
+            choices.sort(key=lambda a: a[0])
+            if choices and (len(choices)==1 or choices[0][0] < choices[1][0]):
+                track = choices[0][1]
+            else:
+                track = []
+                live.append(track)
+                tracks.append((track, ink, bank))
+            track.append((y,x,width))
+
+        candidates.extend((track, ink, bank, dst is out, None) for track, ink, bank in tracks)
+
+    # At steep bends both scans may see the same stroke. Give the longer
+    # path priority so the transverse scan cannot redraw its staircase.
+    used = np.zeros(piece.shape, bool)
+    for track, ink, bank, vertical, span in manual + sorted(candidates, key=lambda t: -len(t[0])):
+        dst, locked = (out, used) if vertical else (out.T, used.T)
+        if any(locked[y,x:x+w].any() for y,x,w in track):
+            continue
+        key = span or f"{int(vertical)}:{track[0][1]-origin},{track[0][0]-origin}:{track[-1][1]-origin},{track[-1][0]-origin}"
+        guide = (guides or {}).get(key)
+        if len(track) < 5 or track[-1][0]-track[0][0] < 5:
+            if len(track) < 2 or (not span and track[-1][0]-track[0][0]<3):
+                continue
+            if not guide:
+                if paths is not None:
+                    paths[key] = [[x-origin,y-origin] if vertical else [y-origin,x-origin]
+                                  for y,x,_ in track]
+                continue
+        # Fit a short moving average on the integer grid. Erase displaced
+        # samples only if the replacement stays inside this same field.
+        ys, xs, widths = zip(*track)
+        # Fit the center independently of the requested stroke width.
+        rows = np.arange(ys[0], ys[-1]+1)
+        def envelope(values):
+            v = np.pad(values, 1, mode="edge")
+            clean = np.median([v[:-2], v[1:-1], v[2:]], axis=0)
+            dense = np.interp(rows, ys, clean)
+            curve = np.convolve(np.pad(dense, 4, mode="edge"), [1,2,3,4,5,4,3,2,1], "valid")/25
+            curve[0], curve[-1] = values[0], values[-1]
+            return curve
+
+        centers = envelope([x+(w-1)/2 for x,w in zip(xs,widths)])
+        # Long, gently bending strokes: fit before rounding so isolated
+        # offsets cannot introduce a second bend in the pixel staircase.
+        if len(ys) >= 10 and len(rows) >= 14 and not guide:
+            u = np.linspace(-1, 1, len(rows))
+            samples = u[np.asarray(ys)-ys[0]]
+            observed = np.asarray(xs)+(np.asarray(widths)-1)/2
+            for degree in (1, 2):
+                fit = np.polynomial.polynomial.polyfit(samples, observed, degree)
+                residual = abs(np.polynomial.polynomial.polyval(samples, fit)-observed)
+                if np.quantile(residual, .85) <= .85 and residual.max() <= 2.25:
+                    centers = np.polynomial.polynomial.polyval(u, fit)
+                    break
+        # A taper has at most one transition, never a local width oscillation.
+        sizes = np.full(len(rows), 2 if mode == "double" else 1)
+        if mode in (None, "natural"):
+            sizes = natural_widths(rows, ys, widths)
+        elif mode == "taper":
+            start = np.median(widths[:3]) > 1
+            end = np.median(widths[-3:]) > 1
+            sizes[:len(rows)//2] = 1 + int(start)
+            sizes[len(rows)//2:] = 1 + int(end)
+        # The guide changes geometry only. Colors and source gaps belong
+        # to the matched stroke, never to the user's clicks.
+        soft = bool(span and guide.get("handles") and not guide.get("width") and mode in (None, "natural"))
+        target = {}
+        if guide:
+            for u,v in guide.get("cells", []):
+                col, row = (u,v) if vertical else (v,u)
+                target.setdefault(row+origin, []).append(col+origin)
+            for i,row in enumerate(rows):
+                if row in target:
+                    aim = np.mean(target[row])
+                    centers[i] = aim
+                    if guide.get("width"):
+                        sizes[i] = min(4, len(target[row]))
+        if soft:
+            trace = traces[span]
+            for i, row in enumerate(rows):
+                if row-origin in trace:
+                    centers[i] = origin + trace[row-origin]
+        # Quantize the center as a connected path, not independent dots.
+        positions = np.floor(centers-(sizes-1)/2 + 0.5).astype(int)
+        for i in range(1, len(rows)):
+            positions[i] = max(positions[i-1]-1, min(positions[i-1]+1, positions[i]))
+        density = (overrides or {}).get(key, spacing)
+        voids = stroke_voids(ys, density, strength, origin)
+        path = [] if paths is not None else None
+        anchors = {y:(x,w) for y,x,w in track}
+        for y, x, size in zip(rows, positions, sizes):
+            old, w = anchors.get(y, (x, 0))
+            if soft:
+                # Translate the entire source run. Gap samples cost one pixel.
+                size = w or 1
+                x = int(np.floor(centers[y-ys[0]]-(size-1)/2+.5))
+                if w:
+                    # Ease distance, not visibility, for existing material.
+                    delta = x-old
+                    phase = (y-origin)*0.61803398875 % 1
+                    x = old + int(np.sign(delta))*int(np.ceil(strength*abs(delta)-phase))
+            if x < 1 or x+size >= dst.shape[1] or abs(x-old) > (6 if y in target else 3):
+                continue
+            lo, hi = min(x, old), max(x+size, old+w)
+            # Only replace the original run and its matching surroundings.
+            if not ((dst[y,lo-1:old] == bank).all() and
+                    (dst[y,old:old+w] == ink).all() and
+                    (dst[y,old+w:hi+1] == bank).all()):
+                continue
+            if path is not None:
+                for col in range(lo, hi):
+                    u, v = (col, y) if vertical else (y, col)
+                    path.append([int(u-origin), int(v-origin)])
+            locked[y,lo:hi] = True
+            # Fade in whole runs, never separating a move from its erasure.
+            # A fixed low-discrepancy order avoids randomized flicker.
+            if w and not soft and strength < 1 and (y-origin)*0.61803398875 % 1 >= strength:
+                continue
+            if soft and w:
+                if x != old:
+                    dst[y,lo:hi] = np.roll(dst[y,lo:hi], x-old)
+                continue
+            dst[y,old:old+w] = bank
+            if y not in voids:
+                if voids and not w and y-1 in voids and y+1 in voids:
+                    col = x + size//2
+                    dst[y,col] = ink
+                    if dots is not None:
+                        dots.append((y, col, bank) if vertical else (col, y, bank))
+                else:
+                    dst[y,x:x+size] = ink
+        if path:
+            paths[key] = path
+    return out
+
+
+def corrected_layer(piece, pal, edits, offset, mode="natural", spacing="solid", dots=None, overrides=None, paths=None, guides=None):
+    """Manual overrides sample source cells before motion. Never paint outside the part."""
+    out = protect_curves(piece, pal, mode=mode, spacing=spacing, dots=dots,
+                         overrides=overrides, paths=paths, origin=offset, guides=guides)
+    h, w = piece.shape
+    for x, y, sx, sy in edits or ():
+        x, y, sx, sy = x+offset, y+offset, sx+offset, sy+offset
+        if 0 <= x < w and 0 <= y < h and 0 <= sx < w and 0 <= sy < h:
+            if piece[y,x] >= 0 and piece[sy,sx] >= 0:
+                out[y,x] = piece[sy,sx]
+    return out
+
+
+def wave_part(g0, mask, mo, pivot, t, dots=None, field=None):
     """Root-anchored wave: every pixel is displaced by (lateral * sin + lift * sin') with a profile that grows from
     0 at the root to 1 at the tip (profile^pw), plus a travelling-wave phase lag along the axis (kax) and across
     it (ktan). Backward mapping (3 fixed-point steps), so no holes appear; the part never leaves its own mask
@@ -1153,7 +1462,7 @@ def wave_part(g0, mask, mo, pivot, t):
     pw, kax, ktan = float(mo.get("pw", 1.5)), float(mo.get("kax", 0)), float(mo.get("ktan", 0))
     base = 2 * math.pi * mo.get("freq", 1) * t + mo.get("phase", 0)
     shape = mo.get("shape", "sin")
-    for _ in range(3):
+    for iteration in range(3):
         rx, ry = sx - P[0], sy - P[1]
         u_ax = rx * a[0] + ry * a[1]
         v = rx * tn[0] + ry * tn[1]
@@ -1163,11 +1472,26 @@ def wave_part(g0, mask, mo, pivot, t):
         lft = A_ax * (np.vectorize(lambda q: wv(shape, q + mo.get("lift_phase", 1.57)))(th) if shape == "pulse" else np.sin(th + mo.get("lift_phase", 1.57)))
         dx = prof * (lat * tn[0] + lft * a[0])
         dy = prof * (lat * tn[1] + lft * a[1])
+        if field is not None and iteration == 0:
+            field.extend((dx, dy))
+        if dots and iteration == 0:
+            # Forward-project each intentional dab exactly once. Nearest inverse
+            # sampling alone can lose or duplicate a cell during compression.
+            ys, xs, banks = np.asarray(dots, dtype=int).T
+            targets_y = ys + np.rint(dy[ys,xs]).astype(int)
+            targets_x = xs + np.rint(dx[ys,xs]).astype(int)
+            part[ys,xs] = banks
         sx, sy = ox - dx, oy - dy
     xi, yi = np.round(sx).astype(int), np.round(sy).astype(int)
     ok = (xi >= 0) & (xi < W) & (yi >= 0) & (yi < H)
     out = -np.ones_like(g0)
     out[ok] = part[yi[ok], xi[ok]]
+    if dots:
+        valid = (targets_x >= 0) & (targets_x < W) & (targets_y >= 0) & (targets_y < H)
+        for k in np.flatnonzero(valid):
+            y, x = targets_y[k], targets_x[k]
+            if out[y,x] == banks[k]:
+                out[y,x] = g0[ys[k],xs[k]]
     return out
 
 
@@ -1947,24 +2271,55 @@ def frame(g0, pal, spec, masks, i, n, phys=None, layers=None):
 
     attachments = (phys or {}).get("__anchors", {})
 
-    def moved(p):
+    def moved(p, guided=False):
+        name = p["name"]
+        def source():
+            return cache["curve_target", name] if guided else piece(p)
+
         off, ops = [0.0, 0.0], []
         mo = p["motion"]["type"]
         if mo == "phys":
-            src = phys[p["name"]][i]                     # its own pose is already applied
+            src = phys[("curve_phys", name) if guided else name][i]                     # its own pose is already applied
         elif mo == "wave":
-            pc = piece(p)
-            src = wave_part(pc, pc >= 0, p["motion"], p.get("pivot"), t)
+            pc = source()
+            offset = cache.get(("wave_guides", name))
+            field = [] if offset is not None else None
+            motion = p["motion"]
+            if field is not None:
+                # Ease the excursion, including phase lag, into the original
+                # pose. Keep the middle of the cycle at full strength.
+                u = min(1., min(i, n-1-i)/max(1, min(5, (n-1)/2)))
+                strength = u*(1+u-u*u)
+                motion = dict(motion, amp=motion.get("amp", 0)*strength,
+                              lift=motion.get("lift", 0)*strength)
+            src = wave_part(pc, pc >= 0, motion, p.get("pivot"), t,
+                            cache.get(("curve_dots", name)) if guided else None, field)
+            if field and not np.array_equal(src, pc):
+                # Advect only the selection. Classify and shift actual sampled
+                # pixels after the wave, before any rigid parent transform.
+                def project(pt):
+                    x,y = pt
+                    if 0 <= y+offset < pc.shape[0] and 0 <= x+offset < pc.shape[1]:
+                        return [v+round(f[y+offset,x+offset]) for v,f in zip(pt, field)]
+                    return pt
+                hints = {}
+                for k,h in p["curve_guides"].items():
+                    a,b = map(project,h["span"])
+                    vertical = abs(a[1]-b[1]) >= abs(a[0]-b[0])
+                    hints[k] = dict(h, span=[a,b], cells=list(map(project,h["cells"])), _trace=guide_trace(h["handles"], vertical, field, offset))
+                aligned = protect_curves(src, pal, spacing=p.get("curve_spacing", "auto"),
+                                     overrides=p.get("curve_density"), origin=offset, guides=hints, strength=strength)
+                src = aligned
             posing(p, ops, off)
         else:
             if mo == "squeeze":
                 step = squeeze_step(p["motion"], i, n)
-                key = ("squeeze", p["name"], step)
+                key = ("squeeze", name, step, guided)
                 if key not in cache:
-                    cache[key] = squeeze_part(piece(p), pal, p["motion"], step)
+                    cache[key] = squeeze_part(source(), pal, p["motion"], step)
                 src = cache[key]
             else:
-                src = piece(p)
+                src = source()
             own = poses.get(p["name"])
             swinging(p, ops, off)
             bd = bends_at(own["keys"], i, n, own["segs"]) if own is not None and own.get("bone") is not None else []
@@ -1990,9 +2345,22 @@ def frame(g0, pal, spec, masks, i, n, phys=None, layers=None):
         if flags is None and p.get("parent"):
             owner = attachment_owner(p, "breath", byname)
             if owner.get("breath") is not None:
-                return bobbed(res, follows=bool(owner["breath"]))
-            return bobbed(res, owner)
-        return bobbed(res, p)
+                res = bobbed(res, follows=bool(owner["breath"]))
+            else:
+                res = bobbed(res, owner)
+        else:
+            res = bobbed(res, p)
+        # Test the actual rasterized pose before projecting the guide. A held
+        # pose can be stationary even with nonzero subpixel displacement.
+        if not guided and ("curve_target", name) in cache:
+            if cache.get("__inspect_curves") or not np.array_equal(res, piece(p)):
+                return moved(p, True)
+        if guided and not p.get("curve_edits"):
+            # Repair short dropouts from nearest-neighbour sampling.
+            # Never re-seed intentional rests based on a changing frame.
+            spacing = "keep" if p.get("curve_density") or p.get("curve_spacing", "solid") != "solid" else "solid"
+            res = protect_curves(res, pal, gap=1, mode=p.get("curve_width"), spacing=spacing)
+        return res
 
     # the head: its region of the body moves by this frame's offset, and so does everything hanging from it
     hd = spec.get("_head")
@@ -2155,7 +2523,12 @@ def assign_shared_pixels(spec, g, masks, layers):
             claimed |= mask & (g >= 0)
 
 
-def render_frames(spec):
+def curve_loop(spec):
+    return not spec.get("inspect_curves") and any(
+        p.get("curve_ink") and p["motion"]["type"] in POSABLE for p in spec["parts"])
+
+
+def render_frames(spec, paths=None):
     """Index grids (n, H, W; -1 = transparent) and the palette for a parts spec."""
     spec = with_room(apply_style(spec))
     g, pal = load_sprite(spec)
@@ -2188,6 +2561,25 @@ def render_frames(spec):
         spec = dict(spec, _root=rkeys)
     spec = inherit_attachment_settings(spec)
     assign_shared_pixels(spec, g0, masks, layers)
+    # Keep the source intact. A separate guide follows the same transform.
+    phys["__inspect_curves"] = bool(spec.get("inspect_curves"))
+    for p in spec["parts"]:
+        if p.get("curve_ink") and p["motion"]["type"] in POSABLE:
+            name = p["name"]
+            pc = layers[name] if name in layers else np.where(masks[name], g0, -1)
+            hints = p.get("curve_guides")
+            if (p["motion"]["type"] == "wave" and not p.get("curve_edits") and hints
+                    and p.get("curve_width") in (None, "natural") and not spec.get("inspect_curves")
+                    and all(k.startswith("span:") and h.get("handles") and h.get("cells")
+                            and h.get("span") and not h.get("width") for k,h in hints.items())):
+                phys["wave_guides", name] = MARGIN + (spec.get("_room") or 0)
+                continue
+            dots = [] if p["motion"]["type"] == "wave" and not p.get("curve_edits") else None
+            phys["curve_target", name] = corrected_layer(pc, pal, p.get("curve_edits"), MARGIN + (spec.get("_room") or 0),
+                                           p.get("curve_width"), p.get("curve_spacing", "solid"), dots,
+                                           p.get("curve_density"), paths, p.get("curve_guides"))
+            if dots:
+                phys[("curve_dots", name)] = dots
     anchors = {}
     for p in spec["parts"]:
         parent = p.get("parent")
@@ -2202,6 +2594,9 @@ def render_frames(spec):
         resting = pcs[name]
         points = tuple(anchors.get(name, {}).values())
         fr, shifts = phys_part_frames(layers.get(name, resting), resting >= 0, p, spec, n, anchors=points, zout=z)
+        if ("curve_target", name) in phys:
+            phys["curve_phys", name] = phys_part_frames(
+                phys["curve_target", name], resting >= 0, p, spec, n, anchors=points, zout={})[0]
         return fr, shifts, z
 
     attachments, zdepth = {}, {}
@@ -2216,10 +2611,15 @@ def render_frames(spec):
         phys["__anchors"] = attachments
     if zdepth:
         phys["__z"] = zdepth
-    grids = [frame(g0, pal, spec, masks, i, n, phys, layers) for i in range(n)]
+    lock = curve_loop(spec) and not spec.get("timeline")
+    grids = [g0.copy() if lock and i in (0, n-1) else frame(g0, pal, spec, masks, i, n, phys, layers)
+             for i in range(n)]
     if rkeys:                                            # the whole character, after everything else (hand edits: on top, as shown)
         grids = [shift_nowrap(g_, *root_px(rkeys, i, n)) for i, g_ in enumerate(grids)]
-    return apply_frame_edits(grids, pal, spec.get("frame_edits"))
+    grids, pal = apply_frame_edits(grids, pal, spec.get("frame_edits"))
+    if lock and grids:
+        grids[0], grids[-1] = g0.copy(), g0.copy()
+    return grids, pal
 
 
 def apply_frame_edits(grids, pal, edits):
@@ -2322,13 +2722,18 @@ def decode_hand_frame(data_url, shape, pal, index):
     return g
 
 
-def timeline_frames(spec):
+def timeline_frames(spec, paths=None):
     """The frames as they play: spec["timeline"] lists them in order, each {"g": k} (generated frame k of the physics
     loop, hand edits included) or {"h": "<png data url>"} (drawn by hand, the physics does not touch it), with an
     optional "ms" (default 1000 / fps). Without a timeline: the generated frames in order.
     Returns (grids, palette, durations in ms, kinds 'g' / 'h')."""
-    grids, pal = render_frames(spec)
-    return arrange_timeline(grids, pal, spec)
+    grids, pal = render_frames(spec, paths)
+    result = arrange_timeline(grids, pal, spec)
+    if spec.get("timeline") and curve_loop(spec):
+        ordered = result[0]
+        original = pad(load_sprite(with_room(apply_style(spec)))[0])
+        ordered[0], ordered[-1] = original, original.copy()
+    return result
 
 
 def arrange_timeline(grids, pal, spec):
@@ -2358,7 +2763,8 @@ def arrange_timeline(grids, pal, spec):
 def preview_sheet(spec):
     """The editor's live preview: every frame side by side as PNG bytes, and the same report as run(). Nothing is written
     to disk and no GIF is made (the page plays the sheet itself), so a change in the editor shows up sooner."""
-    grids, pal, durs, kinds = timeline_frames(spec)
+    paths = {} if spec.get("inspect_curves") and len(spec["parts"]) == 1 else None
+    grids, pal, durs, kinds = timeline_frames(spec, paths)
     piv, bones = pose_pivots(spec)
     pal = np.asarray(pal)
     n = len(grids)
@@ -2372,7 +2778,7 @@ def preview_sheet(spec):
     Image.fromarray(a, "RGBA").save(buf, "PNG", compress_level=1)
     used = np.unique(g[m])
     cols = len(np.unique(pal[used].reshape(-1, 3), axis=0)) if len(used) else 0
-    return buf.getvalue(), {"frames": n, "size": [w, h], "colors_used": cols, "palette": int(len(pal)),
+    return buf.getvalue(), {"curve_paths": paths, "frames": n, "size": [w, h], "colors_used": cols, "palette": int(len(pal)),
                             "durations": [round(d, 2) for d in durs], "kinds": kinds, "pivots": piv, "bones": bones, "sub": SUB}
 
 
