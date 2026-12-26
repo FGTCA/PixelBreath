@@ -52,7 +52,7 @@ def main():
         (B / d).mkdir(parents=True)
     run([PY, B / "make_icon.py"])
     version_file()
-    pages = [f"--add-data={ROOT / 'tools' / 'segui' / n};segui" for n in ("home.html", "start.html", "index.html", "help.html", "help_en.html", "draw.html", "theme.css", "icons.js", "smartwand.js", "i18n.js", "lang_en.js", "pixelpad.js")]
+    pages = [f"--add-data={ROOT / 'tools' / 'segui' / n};segui" for n in ("home.html", "start.html", "index.html", "help.html", "help_en.html", "draw.html", "theme.css", "icons.js", "smartwand.js", "i18n.js", "lang_en.js", "pixelpad.js", "pixel_fx.js")]
     pages += [f"--add-data={f};samples" for f in sorted((ROOT / 'samples').glob('*')) if f.suffix in ('.png', '.json')]
     excl = [f"--exclude-module={m}" for m in ("torch", "transformers", "scipy", "matplotlib", "pandas", "IPython", "pytest", "numba", "cv2", "sentence_transformers")]
     run([PY, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir", "--windowed", f"--name={version.APP_ID}",

@@ -177,7 +177,7 @@ def collect():
         for sc in p.scripts:
             for s in js_strings(sc):
                 found.setdefault(s, set()).add(f.name)
-    for f in ("icons.js",):
+    for f in ("icons.js", "pixel_fx.js"):
         for s in js_strings((PAGES / f).read_text(encoding="utf-8")):
             found.setdefault(s, set()).add(f)
     for f in (PAGES / "server.py", ROOT / "motion_presets.py"):

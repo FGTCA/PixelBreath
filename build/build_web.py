@@ -45,10 +45,10 @@ PYODIDE_CORE = {                                                # file -> SHA-25
 }
 PYODIDE_PACKAGES = ["numpy", "pillow"]                          # what worker.js loads (their dependencies come along)
 
-ENGINE = ["paths.py", "version.py", "motion_presets.py", "sprite_rig.py", "normalize_sprite.py"]
+ENGINE = ["paths.py", "version.py", "motion_presets.py", "sprite_rig.py", "pixel_fx.py", "curve_ink.py", "fx_swing.py", "fx_shadow.py", "fx_path_light.py", "normalize_sprite.py"]
 PAGE_EXT = {".html", ".js", ".css"}
 
-ROUTES = r"(?:api/|anim\b|grid\b|help/en\b|help\b|draw\b|start\b|theme\.css|icons\.js|i18n\.js|lang_en\.js|pixelpad\.js|smartwand\.js)"
+ROUTES = r"(?:api/|anim\b|grid\b|help/en\b|help\b|draw\b|start\b|theme\.css|icons\.js|i18n\.js|lang_en\.js|pixelpad\.js|pixel_fx\.js|smartwand\.js)"
 ABS = re.compile(r"""(["'`])/(?=%s)""" % ROUTES)                # "/anim?x" -> "anim?x"
 HOME = [(re.compile(r"""href="/\""""), 'href="./"'),            # links to the home page
         (re.compile(r"""location\.href\s*=\s*'/'"""), "location.href = './'"),

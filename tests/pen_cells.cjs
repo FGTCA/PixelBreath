@@ -1,6 +1,6 @@
 // Run with node tests/pen_cells.cjs from the repository root.
 const fs=require('node:fs'), assert=require('node:assert/strict');
-const s=fs.readFileSync('tools/segui/index.html','utf8');
+const s=fs.readFileSync('tools/segui/pixel_fx.js','utf8');
 const pen=new Function(s.slice(s.indexOf('function penCells('),s.indexOf('async function editCurve('))+';return penCells')();
 for(const [a,b,m] of [[[0,0],[2,30],[5,15]],[[0,0],[30,2],[15,5]],[[2,30],[0,0],[5,15]]]){
  for(let u=1;u<=4;u++)for(let v=1;v<=4;v++){

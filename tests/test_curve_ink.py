@@ -6,7 +6,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from sprite_rig import protect_curves, corrected_layer, wave_part
+from curve_ink import protect_curves, corrected_layer
+from pixel_fx import tracked_wave as wave_part
 
 PAL = [(38, 32, 52), (52, 49, 71), (240, 230, 230)]
 
@@ -119,7 +120,7 @@ class Curves(unittest.TestCase):
             self.assertEqual((moved[13:19] == 0).sum(), 2)
 
     def test_long_gap_budget_and_fade(self):
-        from sprite_rig import stroke_voids
+        from curve_ink import stroke_voids
         cells = set(range(1, 17))
         self.assertEqual(cells - stroke_voids([0, 17], 38), set(range(6, 12)))
         self.assertEqual(cells - stroke_voids([0, 17], 50),
@@ -221,7 +222,7 @@ class Curves(unittest.TestCase):
                             self.assertEqual(out[i+2, 6+round(8*i*(length-i)/length**2)], 0)
 
     def test_rigid_translation_keeps_guide_shape(self):
-        from sprite_rig import guide_trace
+        from curve_ink import guide_trace
         handles = [[6, 2], [8, 12], [6, 22]]
         field = [np.full((28,20), v) for v in (3., 1.)]
         shifted = guide_trace(handles, True, field)
@@ -253,34 +254,28 @@ class CurveTiming(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def test_only_moving_frames_are_corrected(self):
-        from sprite_rig import pad, render_frames
-        original = pad(self.grid)
-        frames, _ = render_frames(self.spec)
-        for i in (0, -1):
-            np.testing.assert_array_equal(frames[i], original)
+    def test_line_never_resets_motion_or_replaces_hand_edits(self):
+        from sprite_rig import render_frames, timeline_frames
         self.part["curve_ink"] = False
-        raw, _ = render_frames(self.spec)
-        self.assertFalse(np.array_equal(frames[1], raw[1]))
-        self.assertFalse(np.array_equal(raw[-1], original))
+        raw = render_frames(self.spec)[0]
         self.part["curve_ink"] = True
-        self.part["motion"]["amp"] = 0
-        still, _ = render_frames(self.spec)
-        for frame in still:
-            np.testing.assert_array_equal(frame, original)
+        ink = render_frames(self.spec)[0]
+        np.testing.assert_array_equal(np.asarray(ink) >= 0, np.asarray(raw) >= 0)
+        self.assertTrue(any(np.any(a != b) for a,b in zip(ink, raw)))
+        s = dict(self.spec, timeline=[dict(g=3), dict(g=0), dict(g=2)])
+        np.testing.assert_array_equal(timeline_frames(s)[0], [ink[3], ink[0], ink[2]])
+        edits = {"0": [[0, 0, 0x123456]], "4": [[0, 0, 0x654321]]}
+        grids, pal = render_frames(dict(self.spec, frame_edits=edits))
+        self.assertEqual(list(pal[grids[0][0,0]]), [18, 52, 86])
+        self.assertEqual(list(pal[grids[-1][0,0]]), [101, 67, 33])
 
-    def test_short_loops_timeline_and_guide_preview(self):
+    def test_static_and_inspector(self):
         from sprite_rig import pad, timeline_frames
-        original = pad(self.grid)
-        for n in (1, 2):
-            frames = timeline_frames(dict(self.spec, frames=n))[0]
-            for frame in frames:
-                np.testing.assert_array_equal(frame, original)
-        spec = dict(self.spec, timeline=[dict(g=2), dict(g=4), dict(g=1)])
-        first, middle, last = timeline_frames(spec)[0]
-        np.testing.assert_array_equal(first, original)
-        np.testing.assert_array_equal(last, original)
-        self.assertFalse(np.array_equal(middle, original))
         self.part["motion"] = dict(type="none")
-        preview = timeline_frames(dict(self.spec, inspect_curves=True, frames=1), {})[0]
-        self.assertFalse(np.array_equal(preview[0], original))
+        still = timeline_frames(self.spec)[0]
+        for frame in still:
+            np.testing.assert_array_equal(frame, pad(self.grid))
+        paths = {}
+        inspected = timeline_frames(dict(self.spec, inspect_curves=True, frames=1), paths)[0]
+        self.assertTrue(paths)
+        self.assertFalse(np.array_equal(inspected[0], still[0]))

@@ -10,6 +10,7 @@
 <script src="/icons.js"></script>
 <script src="/smartwand.js"></script>
 <script src="/pixelpad.js"></script>
+<script src="/pixel_fx.js"></script>
 <style>
   body{overflow:hidden;display:grid;grid-template-rows:40px 34px minmax(0,1fr) 26px;grid-template-columns:44px minmax(0,1fr) var(--pw,320px)}
   :root{--pw:320px} @media(max-width:1100px){:root{--pw:290px}}
@@ -422,6 +423,7 @@
       <div class="ph"><b>属性</b><span id="curName"></span></div>
       <div class="pb">
         <div class="tiles" id="tiles"></div>
+        <div id="fxMode"></div>
         <div id="ctl"></div>
         <div class="hint" id="tileHint"></div>
         <details id="advBox"><summary>高级</summary><div id="adv"></div></details>
@@ -1207,7 +1209,9 @@ async function requestTiles(){
   const seq = ++tileSeq;
   try{
     const variants = tileEntries(p).map(([k])=>variantFor(p,k));
-    const j = await api('/api/tiles', {spec:spec(), part:p.name, variants});
+    const preview = spec();
+    for(const part of preview.parts) delete part.fx; // native thumbnails never inherit extension drivers
+    const j = await api('/api/tiles', {spec:preview, part:p.name, variants});
     if(seq !== tileSeq) return;
     tileCache.set(p, {sig, tiles:j.tiles, id:++tileId}); renderMotion();
   }catch(err){ status('预览图块出错：'+err.message); }
@@ -1310,306 +1314,10 @@ const fmtv = v => +(+v).toFixed(2);
 const fieldValue = (f, v) => f.format ? f.format(v) : fmtv(v) + (f.unit || '');
 const dirText = m => (m.rigid ? m.dir === -1 : (m.amp ?? 0) < 0) ? '反向' : '正向';
 let ctlSig = '', advSig = '';
-// Rasterize a quadratic through the handle. Choose the sampling axis locally
-// at steep bends, then remove redundant orthogonal corners before thickening.
-function penCells(a,b,mid,startWidth,endWidth){
-  const dx=b[0]-a[0], dy=b[1]-a[1], n=Math.max(Math.abs(dx),Math.abs(dy));
-  if(!n) return [];
-  const bx=4*mid[0]-2*(a[0]+b[0]), by=4*mid[1]-2*(a[1]+b[1]);
-  const path=[];
-  function add(x,y){
-    while(path.length){
-      const last=path.at(-1), prev=path.at(-2);
-      if(last[0]===x && last[1]===y) return;
-      if(!prev || Math.max(Math.abs(prev[0]-x),Math.abs(prev[1]-y))>1) break;
-      path.pop();
-    }
-    path.push([x,y]);
-  }
-  if(!bx && !by){
-    // Balance run lengths over all cells, including both endpoints.
-    const minor=Math.min(Math.abs(dx),Math.abs(dy));
-    for(let i=0;i<=n;i++){
-      const j=Math.floor((i+.5)*(minor+1)/(n+1));
-      add(a[0]+Math.sign(dx)*(Math.abs(dx)===n?i:j),a[1]+Math.sign(dy)*(Math.abs(dy)===n?i:j));
-    }
-  } else {
-    // Solve each grid crossing on its dominant axis. A quadratic has at
-    // most two roots per grid line, including curves that double back.
-    const hits=[0,1];
-    for(const [d,bend,other,curve] of [[dx,bx,dy,by],[dy,by,dx,bx]]){
-      const v=d+bend;
-      const peak=bend?Math.max(0,Math.min(1,v/(2*bend))):0;
-      const turn=peak*(v-bend*peak);
-      for(let k=Math.ceil(Math.min(0,d,turn));k<=Math.max(0,d,turn);k++){
-        const disc=v*v-4*bend*k;
-        if(disc<0) continue;
-        const roots=bend?[(v-Math.sqrt(disc))/(2*bend),(v+Math.sqrt(disc))/(2*bend)]:d?[k/d]:[];
-        for(const t of roots) if(t>0 && t<1 && Math.abs(v-2*bend*t)>=Math.abs(other+curve*(1-2*t))) hits.push(t);
-      }
-    }
-    for(const t of hits.sort((u,v)=>u-v)){
-      const x=Math.round(a[0]+t*(dx+bx*(1-t))), y=Math.round(a[1]+t*(dy+by*(1-t)));
-      const last=path.at(-1);
-      if(last){
-        const gap=Math.max(Math.abs(x-last[0]),Math.abs(y-last[1]));
-        for(let k=1;k<gap;k++) add(Math.round(last[0]+(x-last[0])*k/gap),Math.round(last[1]+(y-last[1])*k/gap));
-      }
-      add(x,y);
-    }
-  }
-  const distance=[0], result=new Map();
-  for(let i=1;i<path.length;i++) distance.push(distance[i-1]+Math.hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]));
-  path.forEach(([x,y],i)=>{
-    const t=distance[i]/(distance.at(-1)||1);
-    const width=Math.round(startWidth+(endWidth-startWidth)*t);
-    const before=path[Math.max(0,i-2)], after=path[Math.min(path.length-1,i+2)];
-    const vertical=Math.abs(after[1]-before[1])>Math.abs(after[0]-before[0]);
-    for(let k=0;k<width;k++){
-      const offset=k-Math.floor((width-1)/2);
-      const cell=vertical?[x+offset,y]:[x,y+offset];
-      result.set(cell.join(','),cell);
-    }
-  });
-  return [...result.values()];
-}
-
-async function editCurve(p){
-  const W = img.width, cells = pixelsOf(p);
-  if(!cells.length) return;
-  const part = spec().parts.find(q=>q.name===p.name);
-  const spacing = $('ctl').querySelector('[data-c=curveSpacing]').value;
-  const still = {...part, curve_spacing:spacing, motion:{type:'none'}, layer:'front', parent:null, keys:null, curve_ink:true};
-  let guides={...p.curve_guides}, density={...p.curve_density};
-  const renderStill=()=>api('/api/render',{spec:{sprite:spritePath, frames:1, inspect_curves:true,
-    parts:[{...still,curve_guides:guides,curve_density:density}]}});
-  const decode=async reply=>{const im=new Image(); im.src=reply.sheet; await im.decode(); return im;};
-  let reply, sheet;
-  try{reply=await renderStill(); sheet=await decode(reply);}
-  catch(e){status(e.message);return;}
-  if(parts[cur]!==p) return;
-  const initial=sheet, paths=reply.report.curve_paths || {};
-  const dlg = document.createElement('dialog');
-  dlg.className='inkEditor';
-  dlg.innerHTML = `<style>
-    .inkEditor{background:#1b202b;color:#edf2fa;border:1px solid #485568;border-radius:14px;padding:16px;width:min(780px,94vw);max-height:94vh;overflow:auto}
-    .inkEditor::backdrop{background:#080d18b8}
-    .inkEditor .row{margin:0;gap:7px}
-    .inkEditor [hidden]{display:none!important}
-    .inkEditor button{min-height:30px;padding:5px 10px}
-    .inkEditor button[aria-pressed=true],.inkEditor [data-apply]{background:#8ce5ce;color:#102c2b;border-color:#8ce5ce}
-    .inkEditor [data-guide]{color:#b8e8dd;margin:10px 0;line-height:1.5}
-    .inkEditor [data-stage]{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:12px;margin:12px 0}
-    .inkEditor [data-view]{background:#111620;overflow:auto;max-height:54vh;min-height:180px;border-radius:8px}
-    .inkEditor canvas{display:block;margin:auto;image-rendering:pixelated}
-    .inkEditor aside{background:#242c3a;padding:12px;border-radius:8px;display:block;min-width:0}
-    .inkEditor aside label{display:flex;justify-content:space-between;align-items:center;margin:8px 0}
-    .inkEditor aside canvas{width:100%;max-height:22vh;object-fit:contain;margin:10px auto;background:#121722}
-    .inkEditor [data-tools] button{flex:1}
-    .inkEditor [data-density] select,.inkEditor [data-density] input{width:100%}
-    @media(max-width:640px){.inkEditor [data-stage]{grid-template-columns:1fr}.inkEditor aside{display:grid;grid-template-columns:1fr 1fr;gap:8px}.inkEditor [data-view]{max-height:39vh}.inkEditor aside canvas{max-height:14vh}}
-    </style>
-    <div class="row"><strong style="margin-right:auto">整理已有线条</strong>
-      <button data-undo disabled>撤销上一步</button><button data-revert disabled>还原这条线</button></div>
-    <p data-guide aria-live="polite"></p>
-    <button data-span>没找到？自己点两端</button>
-    <div data-stage>
-      <div data-view><canvas style="cursor:crosshair;touch-action:none"></canvas></div>
-      <aside>
-        <div><strong>调整后</strong><canvas data-clean></canvas>
-          <button data-compare>按住看调整前</button></div>
-        <fieldset style="border:0;padding:0;margin:10px 0;min-width:0" disabled>
-          <button data-straight>拉直这条线</button>
-          <label>缺口补多少 <output></output></label>
-          <input aria-label="缺口补多少" type="range" min="0" max="100" style="width:100%">
-          <div class="row" style="justify-content:space-between"><small>保留空隙</small><small>全部接上</small></div>
-          <button data-auto>用部件默认值</button>
-          <details style="margin-top:12px"><summary>调整粗细</summary>
-            <label>起点<select aria-label="起点粗细"></select></label>
-            <label>终点<select aria-label="终点粗细"></select></label>
-            <button data-natural>保留原粗细</button>
-          </details>
-        </fieldset>
-      </aside>
-    </div>
-    <div class="row"><label><input type="checkbox" data-grid> 显示网格</label>
-      <button data-cancel style="margin-left:auto">取消</button><button data-apply disabled>应用并看动画</button></div>`;
-  const get=name=>dlg.querySelector('[data-'+name+']');
-  const canvas=dlg.querySelector('canvas'), ctx=canvas.getContext('2d');
-  const clean=get('clean'), actual=clean.getContext('2d'), guide=get('guide');
-  const slider=dlg.querySelector('[type=range]'), output=dlg.querySelector('output');
-  const [head,tail]=dlg.querySelectorAll('select');
-  for(const field of [head,tail]) for(let w=1;w<=4;w++) field.add(new Option(PB.t('{0} 格',w),w));
-  const [left,top,right,bottom]=cells.reduce(([l,t,r,b],[x,y])=>[Math.min(l,x),Math.min(t,y),Math.max(r,x),Math.max(b,y)],[W,img.height,0,0]);
-  clean.width=right-left+1; clean.height=bottom-top+1;
-  const z=Math.max(3,Math.min(16,Math.floor(530/Math.max(clean.width,clean.height))));
-  canvas.width=clean.width*z; canvas.height=clean.height*z;
-  let manual=false, first=null, valid=true;
-  let key='', handles=[], drag=null, revision=0, timer, comparing=false, sliding=false;
-  const history=[];
-  const pos=([x,y])=>[(x-left+.5)*z,(y-top+.5)*z];
-  const cell=e=>[left+e.offsetX/z-.5,top+e.offsetY/z-.5].map(Math.round);
-  const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
-  function paint(){
-    actual.clearRect(0,0,clean.width,clean.height);
-    for(const [x,y] of cells) actual.drawImage(comparing?initial:sheet,x+reply.margin,y+reply.margin,1,1,x-left,y-top,1,1);
-    ctx.clearRect(0,0,canvas.width,canvas.height);
-    ctx.imageSmoothingEnabled=false; ctx.drawImage(clean,0,0,canvas.width,canvas.height);
-    if(get('grid').checked){
-      ctx.strokeStyle='#ffffff20';
-      for(const [x,y] of cells) ctx.strokeRect((x-left)*z+.5,(y-top)*z+.5,z-1,z-1);
-    }
-    if(comparing) return;
-    if(manual){
-      if(first){ctx.fillStyle='#65f5e0';ctx.beginPath();ctx.arc(...pos(first),5,0,2*Math.PI);ctx.fill();}
-      return;
-    }
-    if(!key){
-      // A small marker on each candidate makes even low-contrast lines discoverable.
-      ctx.fillStyle='#80e5d0';
-      for(const path of Object.values(paths)){
-        ctx.beginPath();ctx.arc(...pos(path[Math.floor(path.length/2)]),3,0,Math.PI*2);ctx.fill();
-      }
-      return;
-    }
-    const [a,m,b]=handles.map(pos);
-    ctx.beginPath();ctx.moveTo(...a);
-    ctx.quadraticCurveTo(2*m[0]-(a[0]+b[0])/2,2*m[1]-(a[1]+b[1])/2,...b);
-    ctx.strokeStyle='#ffd383';ctx.setLineDash([3,4]);ctx.stroke();ctx.setLineDash([]);
-    handles.forEach((h,i)=>{
-      ctx.beginPath();ctx.arc(...pos(h),i===1?6:4,0,Math.PI*2);
-      ctx.fillStyle=i===1?'#ffad31':'#65f5e0';ctx.fill();ctx.strokeStyle='#10141c';ctx.stroke();
-    });
-  }
-  function sync(){
-    dlg.querySelector('fieldset').disabled=!key;
-    get('undo').disabled=!history.length;
-    get('revert').disabled=!key || (!guides[key] && density[key]==null);
-    slider.value=density[key] ?? (spacing==='solid'?100:spacing==='keep'?0:30);
-    output.textContent=density[key]==null?PB.t('自动'):density[key]+'%';
-    head.value=guides[key]?.width?.[0]||1; tail.value=guides[key]?.width?.[1]||1;
-    get('span').textContent=manual?PB.t('取消选两端'):PB.t('没找到？自己点两端');
-    guide.textContent=manual?(first?PB.t('再点线尾。只会整理这两点之间已有的像素。'):PB.t('点散落像素的起点，不用取色。')):key?PB.t('② 拖橙点调弯曲，拖绿点调两端。右边看结果，满意后点「应用并看动画」。'):
-      Object.keys(paths).length?PB.t('① 点一下要整理的线。绿点标出了找到的线，不用选颜色。'):
-      PB.t('没找到可整理的线。请先选中包含线条和两侧底色的部件。');
-    paint();
-  }
-  function select(k){
-    key=k; handles=[];manual=false;first=null;
-    if(key){
-      const path=paths[key];
-      const axis=k.startsWith('1:')?1:0;
-      const center=(path[0][axis]+path.at(-1)[axis])/2;
-      const mid=path.reduce((a,b)=>Math.abs(a[axis]-center)<=Math.abs(b[axis]-center)?a:b).slice();
-      mid[axis]=center;
-      handles=structuredClone(guides[key]?.handles || [path[0],mid,path.at(-1)]);
-    }
-    sync();
-  }
-  function remember(){
-    history.push({key,handles:structuredClone(handles),guides:{...guides},density:{...density}});
-  }
-  function refresh(){
-    sync(); get('apply').disabled=true;
-    const version=++revision;clearTimeout(timer);
-    timer=setTimeout(async()=>{
-      try{
-        const next=await renderStill(), image=await decode(next);
-        if(version!==revision || !dlg.open) return;
-        valid=Object.keys(guides).every(k=>!k.startsWith('span:') || next.report.curve_paths[k]);
-        if(!valid) guide.textContent=PB.t('附近没有足够的线条像素。请点「没找到？自己点两端」重试。');
-        sheet=image; paint();get('apply').disabled=!history.length || !valid;
-      }catch(e){if(version===revision) guide.textContent=e.message;}
-    },45);
-  }
-  function reshape(width=guides[key]?.width){
-    const [a,m,b]=handles;
-    guides[key]={...guides[key],handles:structuredClone(handles),width,cells:penCells(a,b,m,...(width||[1,1]))};
-    refresh();
-  }
-  get('span').onclick=()=>{
-    if(!valid && history.length) get('undo').click();
-    const start=!manual; select(''); manual=start;sync();
-  };
-  canvas.onpointerdown=e=>{
-    if(e.button!==0) return;
-    if(!valid && !manual) get('undo').click();
-    if(manual){
-      const q=cell(e);
-      if(!first){first=q;sync();return;}
-      if(Math.hypot(first[0]-q[0],first[1]-q[1])<2) return;
-      remember();
-      const a=first, b=q;
-      key='span:'+a.join(',')+':'+b.join(',');
-      handles=[a,a.map((v,i)=>(v+b[i])/2),b];
-      manual=false;first=null;
-      guides[key]={span:[a,b]};density[key]=0;
-      reshape();return;
-    }
-    for(const [k,g] of Object.entries(guides)){
-      if(g.span && g.cells.length) paths[k]=g.cells;
-    }
-    const index=handles.findIndex(h=>{const [x,y]=pos(h);return Math.hypot(e.offsetX-x,e.offsetY-y)<10;});
-    if(index>=0){
-      drag={id:e.pointerId,index,changed:false};canvas.setPointerCapture(e.pointerId);return;
-    }
-    let best=Infinity, found='';
-    for(const [k,path] of Object.entries(paths)) for(const point of path){
-      const [x,y]=pos(point), d=Math.hypot(e.offsetX-x,e.offsetY-y);
-      if(d<=Math.max(10,1.6*z) && d<best){best=d;found=k;}
-    }
-    select(found);
-    if(!key) guide.textContent=PB.t('这里没有找到线。试试点绿点，空白处不会画出新线。');
-  };
-  canvas.onpointermove=e=>{
-    if(drag?.id!==e.pointerId) return;
-    const original=guides[key]?.span || paths[key];
-    const i=drag.index, next=cell(e);
-    const axis=guides[key]?.span ? (Math.abs(original[0][1]-original[1][1])>=Math.abs(original[0][0]-original[1][0])?1:0) : key.startsWith('1:')?1:0;
-    const cross=1-axis;
-    next[cross]=clamp(next[cross],cross?top:left,cross?bottom:right);
-    next[axis]=i===1?(handles[0][axis]+handles[2][axis])/2:original[i===0?0:original.length-1][axis];
-    if(next.every((v,k)=>v===handles[i][k])) return;
-    if(!drag.changed){remember();drag.changed=true;}
-    handles[i]=next;reshape();
-  };
-  canvas.onpointerup=canvas.onlostpointercapture=()=>{drag=null;};
-  canvas.onpointercancel=()=>{if(drag?.changed)get('undo').click();drag=null;};
-  get('straight').onclick=()=>{remember();handles[1]=handles[0].map((v,i)=>(v+handles[2][i])/2);reshape();};
-  slider.oninput=()=>{if(!sliding)remember();sliding=true;density[key]=+slider.value;refresh();};
-  slider.onchange=()=>{sliding=false;};
-  get('auto').onclick=()=>{remember();delete density[key];refresh();};
-  head.onchange=tail.onchange=()=>{remember();reshape([+head.value,+tail.value]);};
-  get('natural').onclick=()=>{remember();reshape(null);};
-  get('undo').onclick=()=>{if(!history.length)return;manual=false;first=null;({key,handles,guides,density}=history.pop());
-    for(const k of Object.keys(paths)) if(k.startsWith('span:') && !guides[k]) delete paths[k];
-    refresh();};
-  get('revert').onclick=()=>{remember();delete guides[key];delete density[key];
-    if(key.startsWith('span:')){delete paths[key];select('');}else select(key);
-    refresh();};
-  get('grid').onchange=paint;
-  const compare=get('compare');
-  compare.onpointerdown=e=>{compare.setPointerCapture(e.pointerId);comparing=true;paint();};
-  compare.onlostpointercapture=()=>{comparing=false;paint();};
-  dlg.onkeydown=e=>{
-    e.stopPropagation();
-    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();get('undo').click();}
-  };
-  get('cancel').onclick=()=>dlg.close();
-  get('apply').onclick=()=>{
-    p.curve_guides=Object.keys(guides).length?guides:undefined;
-    p.curve_density=Object.keys(density).length?density:undefined;
-    p.curve_spacing=spacing;p.curve_ink=true;ctlSig='';buildCtl(p,algoOf(p));dlg.close();
-    autoPreview();if(!$('autoPrev').checked) doPreview();
-  };
-  dlg.onclose=()=>{clearTimeout(timer);dlg.remove();};
-  document.body.appendChild(dlg);dlg.showModal();sync();
-}
-
 function buildCtl(p, algo){
-  const m = p.motion, key = m.type==='swing' ? 'swing' : algo, ctl = $('ctl'), sig = [cur, algo, key, m.type, p.curve_ink, p.curve_width, p.curve_spacing, m.lighting, (p.lids || []).length].join('|');
-  if(sig === ctlSig) return;                                          // never rebuild a slider the user may be dragging
-  ctlSig = sig;
+  const m = p.motion, key = m.type==='swing' ? 'swing' : algo, ctl = $('ctl'), sig = [cur, algo, key, m.type, p.curve_ink, p.curve_width, p.curve_spacing, p.fx?.driver, m.lighting, (p.lids || []).length].join('|');
+  if(sig === ctlSig && ctl.boundPart===p) return;                                          // never rebuild a slider the user may be dragging
+  ctlSig = sig; ctl.boundPart=p;
   let h = '';
   if(m.type==='squeeze') h += `<div class="crow" title="光影只用部件已有的颜色。单色部件建议选「仅形变」。"><span class="cl">光影</span><select data-c="lighting" aria-label="光影"><option value="shade">形变和光影</option><option value="off">仅形变</option><option value="only">仅光影 · 锁定轮廓</option></select></div>`;
   (CTL[key] || []).forEach(k=>{ const f = FIELDS[k], v = f.get(m);
@@ -1621,18 +1329,9 @@ function buildCtl(p, algo){
   if(key==='blink') h += `<div class="crow"><span class="cl">样式</span><select data-c="style"><option value="normal">普通眨眼</option><option value="slow">慢眨</option><option value="double">连眨两下</option><option value="sleepy">困倦（半睁）</option></select></div>`
     + `<div class="crow" title="眼珠往旁边挪一个像素，空出来的地方补成眼白。眼睛里要有眼白（浅色像素）才看得出来"><span class="cl">眼神</span><select data-c="look"><option value="none">一直看前面</option><option value="both">左右瞟一眼</option><option value="left">往左看一会</option><option value="right">往右看一会</option></select></div>`
     + `<div class="crow" title="自动算出来的闭眼不顺眼时（斜着的眼睛、特殊画风），自己顺着每只眼睛画一条弧线：闭眼时眼皮就落在这条线上，半闭时落在一半的位置"><span class="cl">闭眼线</span><button data-act="lid" class="sm">${PXI.icon('pencil')}手画</button><button data-act="lidclear" class="sm"${(p.lids && p.lids.length) ? '' : ' disabled'}>清除</button><small style="width:auto">${(p.lids && p.lids.length) ? '已画 ' + p.lids.length + ' 条' : '自动'}</small></div>`;
-  if(['swing','none','track','wave','phys','squeeze'].includes(m.type))
-    h += `<div class="crow"><label><input type="checkbox" data-c="curveInk" ${p.curve_ink?'checked':''}> 线条保护</label><button class="sm" data-act="curve">整理已有线条</button></div>
-      <div class="hint">开启后，首尾两帧显示整张原图。中间帧只整理移动的部件。</div><details><summary>整块部件的默认设置</summary>
-      <div class="crow"><select data-c="curveWidth" aria-label="线宽模式"><option value="natural">自然收放</option><option value="single">1 格 · 强纠正</option><option value="double">2 格 · 粗线</option><option value="taper">单向收放</option></select></div>
-      <div class="crow"><select data-c="curveSpacing" aria-label="断口处理"><option value="auto">疏密补点</option><option value="keep">保留原间隔</option><option value="solid">实线补全</option></select></div></details>`;
   ctl.innerHTML = h;
-  const spacing = ctl.querySelector('[data-c=curveSpacing]');
-  if(spacing) spacing.value = p.curve_spacing || (p.curve_ink?'solid':'auto');
-  const widthMode = ctl.querySelector('[data-c=curveWidth]');
-  if(widthMode) widthMode.value = p.curve_width || 'natural';
-  const curve = ctl.querySelector('[data-act=curve]');
-  if(curve) curve.onclick = ()=>editCurve(p);
+  if(p.fx?.driver) ctl.replaceChildren();
+  mountEffects(ctl,p);
   ctl.querySelectorAll('[data-c=lighting]').forEach(e=>e.value = m.lighting || 'shade');
   ctl.querySelectorAll('[data-c=look]').forEach(e=>e.value = m.look || 'none');
   ctl.querySelectorAll('[data-c=freq]').forEach(e=>e.value = String(m.freq || 1));
@@ -1642,17 +1341,7 @@ function buildCtl(p, algo){
 $('ctl').addEventListener('input', e=>{ const el = e.target; if(!el.dataset.f || cur < 0) return;
   const f = FIELDS[el.dataset.f], m = parts[cur].motion; f.set(m, +el.value); el.parentElement.querySelector('.cv').textContent = fieldValue(f,f.get(m)); draw(); autoPreview(); });
 $('ctl').addEventListener('change', e=>{ const el = e.target, c = el.dataset.c; if(!c || cur < 0) return; const m = parts[cur].motion;
-  if(c==='curveInk'){
-    parts[cur].curve_spacing = $('ctl').querySelector('[data-c=curveSpacing]').value;
-    parts[cur].curve_ink = el.checked; ctlSig = '';
-  }
-  else if(c==='curveWidth' || c==='curveSpacing'){
-    parts[cur].curve_spacing = $('ctl').querySelector('[data-c=curveSpacing]').value;
-    if(c==='curveWidth') parts[cur].curve_width = el.value;
-    parts[cur].curve_ink = true;
-    buildCtl(parts[cur], algoOf(parts[cur]));
-  }
-  else if(c==='freq') m.freq = +el.value; else if(c==='pulse') m.shape = el.checked ? 'pulse' : 'sin';
+  if(c==='freq') m.freq = +el.value; else if(c==='pulse') m.shape = el.checked ? 'pulse' : 'sin';
   else if(c==='style'){ if(el.value === 'normal') delete m.style; else m.style = el.value; }
   else if(c==='look'){ if(el.value === 'none') delete m.look; else m.look = el.value; }
   else if(c==='lighting'){ m.lighting = el.value; buildCtl(parts[cur], algoOf(parts[cur])); }
@@ -1700,6 +1389,7 @@ function buildAdv(p, algo){
     draw(); autoPreview(); }));
 }
 function renderMotion(){
+  renderMode(editBreath ? null : parts[cur]);
   const tiles = $('tiles');
   if(editBreath){
     motionSig = 'breath'; ctlSig = advSig = ''; $('curName').textContent = '呼吸主体'; $('ctl').innerHTML = ''; $('adv').innerHTML = '';
@@ -1717,18 +1407,28 @@ function renderMotion(){
   $('curName').textContent = p ? p.name : '';
   if(!p){ tiles.innerHTML = '<div class="hint" style="grid-column:1/-1">先在右上建一个部件，并在图上把它选出来。</div>'; motionSig = ctlSig = advSig = ''; $('ctl').innerHTML = ''; $('adv').innerHTML = ''; $('tileHint').textContent = ''; return; }
   const algo = algoOf(p), c = tileCache.get(p), has = pixelsOf(p).length > 0;
-  const sig = [cur, algo, c ? c.id : (has ? 'w' : 'n')].join('|');
+  const sig = [cur, algo, p.fx?.driver, c ? c.id : (has ? 'w' : 'n')].join('|');
   if(sig !== motionSig){
     motionSig = sig;
     tiles.innerHTML = tileEntries(p).map(([k,v])=>{
       const g = c && c.tiles[k];
-      return `<div class="tile${k===algo?' on':''}" data-k="${k}" title="${esc(v.hint||'')}"><div class="timg${g || !has ? '' : ' wait'}">${g ? `<img src="${g}" alt="">` : (has ? '生成中…' : '先选出部件')}</div><div>${v.tile}</div></div>`;
+      return `<div class="tile${!p.fx?.driver && k===algo?' on':''}" data-k="${k}" title="${esc(v.hint||'')}"><div class="timg${g || !has ? '' : ' wait'}">${g ? `<img src="${g}" alt="">` : (has ? '生成中…' : '先选出部件')}</div><div>${v.tile}</div></div>`;
     }).join('');
   }
   $('tileHint').textContent = (ALGOS[algo] || {}).hint || '';
   buildCtl(p, algo); buildAdv(p, algo);
 }
-$('tiles').addEventListener('click',e=>{ const t = e.target.closest('.tile'); if(!t || cur < 0) return; chooseAlgo(parts[cur], t.dataset.k); });
+$('tiles').addEventListener('click',e=>{
+  const t = e.target.closest('.tile');
+  if(!t || cur < 0) return;
+  const p = parts[cur];
+  if(p.fx?.driver){
+    p.fx.driver = '';
+    fxPreview();
+    if(algoOf(p) === t.dataset.k){ renderMotion(); draw(); autoPreview(); return; }
+  }
+  chooseAlgo(p, t.dataset.k);
+});
 function encPx(a, skip){ const W = img.width, o = []; for(let i=0;i<a.length;i++) if(a[i] !== skip) o.push([i%W, (i/W)|0, a[i]]); return o; }
 var rootKeys = [];                                 // the whole character's keys (pose mode, "整个角色"): x / y only
 function spec(){
@@ -1741,7 +1441,7 @@ function spec(){
     wind_src: windSrc ? windSrc : undefined,
     bob:{on:$('bobOn').checked, below_row:+$('bobRow').value, amp:+$('bobAmp').value, phase:-0.4, mask: breathPart.mask.length ? breathPart.mask : undefined},
     body_ov: bodyOv ? encPx(bodyOv, -2) : undefined,
-    parts: parts.filter(p=>p.mask.length || hasPx(p)).map(p=>({name:p.name, mask:p.mask, pivot:p.pivot, layer:p.layer, motion:p.motion, curve_ink:p.curve_ink || undefined, curve_edits:p.curve_edits, curve_width:p.curve_width, curve_spacing:p.curve_spacing, curve_guides:p.curve_guides, curve_density:p.curve_density, parent:p.parent||null, preset:p.preset||'',
+    parts: parts.filter(p=>p.mask.length || hasPx(p)).map(p=>({name:p.name, mask:p.mask, pivot:p.pivot, layer:p.layer, motion:p.motion, fx:p.fx, curve_ink:p.curve_ink || undefined, curve_edits:p.curve_edits, curve_width:p.curve_width, curve_spacing:p.curve_spacing, curve_guides:p.curve_guides, curve_density:p.curve_density, parent:p.parent||null, preset:p.preset||'',
       root:p.root, tip:p.tip, path:(p.path && !p.arrowAuto) ? p.path : undefined, breath:p.breath, head:p.head, arrowAuto:!!p.arrowAuto, px: hasPx(p) ? encPx(p.px, -1) : undefined,
       lids: (p.motion.type === 'blink' && p.lids && p.lids.length) ? p.lids : undefined,
       keys: p.keys && p.keys.length ? p.keys : undefined, follow: p.follow != null && p.follow !== 1 ? p.follow : undefined, segs: p.segs && p.segs !== 3 ? p.segs : undefined})),
@@ -1961,11 +1661,19 @@ pvDraw();
 async function doPreview(){
   if(!spritePath) return;                   // no parts yet is fine: the breathing alone is a preview too
   if(apBusy){ apAgain = true; return; }
+  const rev=fxRevision;
   apBusy = true; status('渲染动画…');
   try{ const j = await api('/api/render',{spec:spec(), scale:1});
+    if(rev!==fxRevision){apBusy=false;apAgain=false;clearTimeout(apTimer);return doPreview();}
     pvLoad(j);
+    fxPending=false;fxReport(j.report.effects);
     $('report').textContent = `${j.report.frames} 帧 · ${j.fps} 帧/秒 · 画布 ${j.report.size.join('×')} · 用色 ${j.report.colors_used}/${j.report.palette}`; status(status.keep > Date.now() ? status.keepMsg : '完成'); status.keep = 0;      // status.keep: a message worth reading comes back once the preview is done
-  }catch(err){ status('出错：'+err.message); }
+  }catch(err){
+    fxPending=false;
+    const tip=$('ctl').querySelector('[data-fx-report]');
+    if(tip) tip.textContent='预览失败，仍显示上次结果。';
+    status('出错：'+err.message);
+  }
   apBusy = false; if(apAgain){ apAgain = false; doPreview(); }
 }
 function autoPreview(){ saveDraftSoon(); tilesDirty(); histSoon(); if(!$('autoPrev').checked) return; clearTimeout(apTimer); apTimer = setTimeout(doPreview, 250); }
@@ -2027,6 +1735,11 @@ function partFromSaved(p, i){
   }
   if(Array.isArray(p.keys) && p.keys.length) o.keys = p.keys.map(k=>({...k}));
   if(p.follow != null) o.follow = +p.follow;
+  if(p.fx){
+    o.fx=structuredClone(p.fx);
+    if(o.fx.driver!=='swing') o.fx.driver='';
+    if(o.fx.shadow) o.fx.shadow.method='path';
+  }
   if(p.curve_ink) o.curve_ink = true;
   if(p.curve_guides) o.curve_guides = structuredClone(p.curve_guides);
   if(p.curve_density) o.curve_density = {...p.curve_density};

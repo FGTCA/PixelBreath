@@ -221,7 +221,7 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, (PAGES / pages[u.path]).read_bytes(), "text/html; charset=utf-8")
         assets = {"/theme.css": "text/css; charset=utf-8", "/icons.js": "text/javascript; charset=utf-8", "/smartwand.js": "text/javascript; charset=utf-8",
                   "/i18n.js": "text/javascript; charset=utf-8", "/lang_en.js": "text/javascript; charset=utf-8",
-                  "/pixelpad.js": "text/javascript; charset=utf-8"}     # shared look of every page
+                  "/pixel_fx.js": "text/javascript; charset=utf-8", "/pixelpad.js": "text/javascript; charset=utf-8"}     # shared look of every page
         if u.path in assets:
             return self.send(200, (PAGES / u.path[1:]).read_bytes(), assets[u.path])
         if u.path == "/start":                                 # the old address of step 1
@@ -432,7 +432,9 @@ class H(BaseHTTPRequestHandler):
                 check_sprite(spec["sprite"])
                 spec["sprite"] = str(ROOT / spec["sprite"])
                 # every frame side by side at 1x, inline: the page plays it itself (pause, step, slow motion, onion skin)
+                spec["_fx_counts"] = {}
                 png, rep = sprite_rig.preview_sheet(spec)
+                rep["effects"] = spec["_fx_counts"]
                 sheet = "data:image/png;base64," + base64.b64encode(png).decode()
                 return self.send(200, {"sheet": sheet, "fps": int(spec.get("fps", 10)), "margin": sprite_rig.MARGIN + sprite_rig.room(spec), "report": rep})
         except Exception as e:  # report to the UI instead of dropping the connection
