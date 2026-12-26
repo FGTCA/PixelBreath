@@ -461,7 +461,7 @@ function renderMode(p){
       const fx=p.fx ||= {};
       fx.driver=id;
       fx[id] ||= {};
-      renderMotion(); draw(); fxPreview();
+      renderParts(); draw(); fxPreview();
     };
     host.lastChild.append(btn);
   }
@@ -502,7 +502,7 @@ function markPath(p, settings, limit, hint){
   };
   undo.onclick=()=>{points.pop();paint();};
   cancel.onclick=()=>dialog.close();
-  ok.onclick=()=>{settings.points=points;dialog.close();ctlSig='';renderMotion();fxPreview();};
+  ok.onclick=()=>{settings.points=points;dialog.close();ctlSig='';renderMotion();draw();fxPreview();};
   dialog.onkeydown=e=>e.stopPropagation();dialog.onclose=()=>dialog.remove();
   document.body.append(dialog);dialog.showModal();paint();
 }
@@ -526,6 +526,13 @@ function mountEffects(ctl,p){
       box.append(row);
     }
 
+    const layer=document.createElement('label');
+    layer.className='crow';
+    layer.innerHTML='<span>摆动图层</span><select aria-label="摆动图层"><option value="front">身体前面</option><option value="back">身体后面</option></select>';
+    const pos=layer.querySelector('select');
+    pos.value=settings.behind?'back':'front';
+    pos.onchange=()=>{settings.behind=pos.value==='back';fxPreview();};
+    box.append(layer);
     slider('摆幅','amount',0,100,72);
     slider('尾端延迟','delay',0,100,65);
     const check=document.createElement('input');

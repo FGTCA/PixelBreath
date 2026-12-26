@@ -21,7 +21,10 @@ def prepare(spec):
     if not any(driver(p) for p in spec["parts"]):
         return spec
     return dict(spec, parts=[
-        dict(p, motion={"type": "none"}, keys=[], parent=None, head=False, breath=False)
+        dict(p, motion={"type": "none"}, keys=[], parent=None, head=False, breath=False,
+             # A native long-hair preset may hide the strand behind the body.
+             # Keep the original layer for switching back to native motion.
+             layer="back" if p["fx"].get("swing", {}).get("behind") else "front")
         if driver(p) else p for p in spec["parts"]])
 
 

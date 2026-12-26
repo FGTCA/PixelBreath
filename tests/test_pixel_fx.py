@@ -50,6 +50,15 @@ class DriverTests(unittest.TestCase):
                 np.testing.assert_array_equal(out >= 0, base >= 0)
                 self.assertFalse(((out == 2) & ~_inside(base >= 0)).any())
 
+    def test_independent_layer(self):
+        self.p["layer"] = "back"
+        self.assertEqual(fx.prepare(self.spec)["parts"][0]["layer"], "front")
+        self.assertEqual(self.p["layer"], "back")
+        self.p["fx"]["swing"]["behind"] = True
+        self.assertEqual(fx.prepare(self.spec)["parts"][0]["layer"], "back")
+        self.p["fx"]["driver"] = ""
+        self.assertEqual(fx.prepare(self.spec)["parts"][0]["layer"], "back")
+
     def test_missing_pins(self):
         self.p["fx"]["swing"] = {}
         self.p["fx"]["shadow"] = dict(enabled=True, shadow_color=0)

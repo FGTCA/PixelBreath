@@ -1,6 +1,9 @@
 /* English for the interface: Chinese original -> English. {0} {1} ... stand for numbers or names.
    Maintained with tools/i18n_check.py (it lists what is missing). */
 window.PB_EN = {
+"摆动图层": "Swing layer",
+"身体前面": "In front of body",
+"身体后面": "Behind body",
 "保留原粗细": "Keep original width",
 "保留空隙": "Keep gaps",
 "全部接上": "Fill all gaps",

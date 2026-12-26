@@ -549,13 +549,18 @@ function draw(){
     outline(p.mask, p.color, i===cur && !editBreath ? 1 : 0.5);
   });
   ctx.globalAlpha = 1;
-  parts.forEach((p,i)=>{ const rg = !!(p.motion.rigid && p.root);                       // the fixed axis of a part that turns as a whole
+  parts.forEach((p,i)=>{ if(p.fx?.driver) return; const rg = !!(p.motion.rigid && p.root);                       // the fixed axis of a part that turns as a whole
     if(p.motion.type==='swing' || rg || (p.motion.type==='wave' && (p.pivot[0]||p.pivot[1]))){ const [x,y] = rg ? p.root : p.pivot, big = i===cur, cx = x*zoom+zoom/2, cy = y*zoom+zoom/2, r = zoom*(big?1.3:0.9);
     ctx.strokeStyle='#000'; ctx.lineWidth=big?5:4; ctx.beginPath(); ctx.arc(cx,cy,r,0,6.3); ctx.stroke();
     ctx.strokeStyle='#fff'; ctx.lineWidth=big?3:2; ctx.beginPath(); ctx.arc(cx,cy,r,0,6.3); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(cx-r*1.5,cy); ctx.lineTo(cx+r*1.5,cy); ctx.moveTo(cx,cy-r*1.5); ctx.lineTo(cx,cy+r*1.5); ctx.lineWidth=1.5; ctx.stroke();
     ctx.fillStyle=p.color; ctx.beginPath(); ctx.arc(cx,cy,zoom*0.55,0,6.3); ctx.fill(); }});
-  parts.forEach((p,i)=>{ if(p.motion.type==='phys' && p.root && p.tip && (p.mask.length || p.px)){
+  parts.forEach((p,i)=>{
+    if(p.fx?.driver==='swing'){
+      drawBone(p.fx.swing?.points || [], p.color, i===cur);
+      return;
+    }
+    if(p.motion.type==='phys' && p.root && p.tip && (p.mask.length || p.px)){
     if(p.path && !p.arrowAuto) drawBone(p.path, p.color, i===cur); else drawArrow(p.root, p.tip, p.color, p.arrowAuto, i===cur); } });
   if($('showMasks').checked) parts.forEach((p,i)=>{ if(p.motion.type !== 'blink' || !p.lids) return;
     ctx.globalAlpha = i === cur ? 1 : 0.55; p.lids.forEach(l=>l.forEach(([x,y])=>{ ctx.fillStyle = '#000'; ctx.fillRect(x*zoom+zoom*.15, y*zoom+zoom*.15, zoom*.7, zoom*.7);
@@ -745,6 +750,7 @@ cv.addEventListener('pointerdown',e=>{
   if(tool==='pivot'){
     if(editBreath){ status('先在右侧选一个部件，再画它的箭头 / 曲线'); return; }
     const part = ensurePart();
+    if(part.fx?.driver==='swing'){markPath(part,part.fx.swing,0,'从固定端点到尾端，弯处可加点');return;}
     if(part.motion.type==='phys'){ arrowDrag = {part, a:p, b:p, pts:[pxf(e)]}; cv.setPointerCapture(e.pointerId); draw(); return; }
     part.pivot = p; setTool(lastWand); renderParts(); draw(); autoPreview(); return; }
   if(tool==='bob'){ bobRowPx = p[1]; $('bobRow').value = p[1]; setTool(lastWand); draw(); autoPreview(); return; }
@@ -1267,7 +1273,7 @@ function renderParts(){
   if(!parts.length && mode!=='layer') box.insertAdjacentHTML('beforeend', '<div class="hint" style="padding:6px 12px">会动的东西各建一个部件：点「新建」选类型，再用左边的魔棒 / 加像素在图上圈出来。</div>');
   parts.forEach((p,i)=>{
     const d = document.createElement('div'); d.className = 'part'+(i===cur && !editBreath && !(mode==='layer' && bodySel) ? ' sel' : ''); d.dataset.i = i;
-    const algo = (ALGOS[algoOf(p)] || {}).tile || '', n = pixelsOf(p).length;
+    const algo = p.fx?.driver==='swing' ? '曲线摆动' : (ALGOS[algoOf(p)] || {}).tile || '', n = pixelsOf(p).length;
     d.innerHTML = `<span class="sw" style="background:${p.color}"></span><span class="th"></span>
       <span class="meta"><input data-k="name" value="${esc(p.name)}" title="点这里改名字"><small>${n ? n + ' px' : '还没圈像素'}${hasPx(p)?' · 已修补':''}</small></span>
       ${algo ? `<span class="chip${i===cur && !editBreath ? ' acc' : ''}">${esc(algo)}</span>` : ''}
@@ -1425,7 +1431,7 @@ $('tiles').addEventListener('click',e=>{
   if(p.fx?.driver){
     p.fx.driver = '';
     fxPreview();
-    if(algoOf(p) === t.dataset.k){ renderMotion(); draw(); autoPreview(); return; }
+    if(algoOf(p) === t.dataset.k){ renderParts(); draw(); return; }
   }
   chooseAlgo(p, t.dataset.k);
 });
